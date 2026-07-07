@@ -117,6 +117,22 @@
   }
   .tag.proc { background: var(--tag-bg); color: var(--tag-text); }
   .tag.done { background: var(--tag-done-bg); color: var(--tag-done-text); }
+  .summary {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 8px;
+    margin-bottom: 12px;
+  }
+  .stat {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 10px 12px;
+  }
+  .stat .num { font-size: 1.35rem; font-weight: 700; line-height: 1.2; }
+  .stat .lbl { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+  .stat.vip .num { color: var(--tag-text); }
+  .stat.done .num { color: var(--tag-done-text); }
   .empty, .error {
     padding: 32px 16px;
     text-align: center;
@@ -148,8 +164,14 @@
   <h1>Status Tagihan Pusat</h1>
   <div class="subtitle" id="subtitle">Memuat data...</div>
 
+  <div class="summary" id="summaryBox" style="display:none">
+    <div class="stat vip"><div class="num" id="statVip">0</div><div class="lbl">Proses VIP</div></div>
+    <div class="stat"><div class="num" id="statIpms">0</div><div class="lbl">Proses IPMS</div></div>
+    <div class="stat done"><div class="num" id="statPaid">0</div><div class="lbl">Terbayar</div></div>
+  </div>
+
   <div class="toolbar">
-    <input type="search" id="searchBox" placeholder="Cari No PRK / nama pekerjaan / status / orang..." />
+    <input type="search" id="searchBox" placeholder="No PRK / Nama Pekerjaan / Status ...." />
     <button id="refreshBtn">Refresh</button>
   </div>
   <div class="meta" id="metaInfo"></div>
@@ -171,7 +193,7 @@
     <div id="stateBox"></div>
   </div>
 
-  <footer>Sumber: Google Sheets "Tagihan Pusat" &middot; data difilter otomatis untuk tahun &amp; bulan berjalan</footer>
+  <footer>Sumber: Google Sheets "Monitoring Status Tagihan OPK"</footer>
 </div>
 
 <script>
@@ -256,16 +278,24 @@ function roleFromX(xRaw) {
 function buildStatus(wRaw, xRaw) {
   const w = (wRaw || "").trim();
   const wLower = w.toLowerCase();
-  if (!w) return { label: "-", cls: "other" };
-  if (wLower.includes("bapp terbit") || wLower.includes("bap terbit") || wLower.includes("terbayar")) {
-    return { label: w, cls: "done" };
+  if (!w) return { label: "-", cls: "other", group: "other" };
+  if (wLower.includes("terbayar")) {
+    return { label: "Terbayar", cls: "done", group: "terbayar" };
   }
-  if (wLower.includes("on process vip") || wLower.includes("on process bap")) {
+  if (wLower.includes("on process vip")) {
     const wIndo = w.replace(/process/i, "proses");
     const role = roleFromX(xRaw);
-    return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "proc" };
+    return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "proc", group: "vip" };
   }
-  return { label: w, cls: "other" };
+  if (wLower.includes("on process bap")) {
+    const wIndo = w.replace(/process/i, "proses");
+    const role = roleFromX(xRaw);
+    return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "proc", group: "ipms" };
+  }
+  if (wLower.includes("bapp") || wLower.includes("bap")) {
+    return { label: w, cls: wLower.includes("terbit") ? "done" : "other", group: "ipms" };
+  }
+  return { label: w, cls: "other", group: "other" };
 }
 
 function fmtNumber(raw) {
@@ -333,7 +363,17 @@ async function loadData() {
     }
 
     currentRows = filtered;
-    subtitle.textContent = `Menampilkan tagihan tahun ${yearNow}, bulan usulan ${monthNow} (otomatis mengikuti bulan berjalan)`;
+    subtitle.style.display = "none";
+
+    const counts = { vip: 0, ipms: 0, terbayar: 0 };
+    for (const r of filtered) {
+      if (r.status.group in counts) counts[r.status.group]++;
+    }
+    document.getElementById("statVip").textContent = counts.vip;
+    document.getElementById("statIpms").textContent = counts.ipms;
+    document.getElementById("statPaid").textContent = counts.terbayar;
+    document.getElementById("summaryBox").style.display = "";
+
     document.getElementById("metaInfo").textContent =
       `${filtered.length} dokumen ditemukan · Terakhir update: ${now.toLocaleString("id-ID", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "short", year: "numeric" })}`;
 
@@ -341,6 +381,7 @@ async function loadData() {
   } catch (err) {
     document.getElementById("tbody").innerHTML = "";
     stateBox.innerHTML = `<div class="error">Gagal memuat data: ${escapeHtml(err.message)}. Coba klik Refresh lagi.</div>`;
+    subtitle.style.display = "";
     subtitle.textContent = "Gagal memuat data";
   } finally {
     btn.disabled = false;
