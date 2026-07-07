@@ -1,0 +1,384 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Status Tagihan Pusat</title>
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: #f7f7f8;
+    --card: #ffffff;
+    --text: #1a1a1a;
+    --muted: #6b7280;
+    --border: #e5e7eb;
+    --accent: #2563eb;
+    --accent-text: #ffffff;
+    --row-hover: #f1f5f9;
+    --tag-bg: #eef2ff;
+    --tag-text: #3730a3;
+    --tag-done-bg: #ecfdf5;
+    --tag-done-text: #065f46;
+    --tag-other-bg: #f3f4f6;
+    --tag-other-text: #374151;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0f1115;
+      --card: #171a21;
+      --text: #e5e7eb;
+      --muted: #9ca3af;
+      --border: #2a2e37;
+      --accent: #3b82f6;
+      --accent-text: #ffffff;
+      --row-hover: #1e222b;
+      --tag-bg: #1e2440;
+      --tag-text: #a5b4fc;
+      --tag-done-bg: #0f2e22;
+      --tag-done-text: #6ee7b7;
+      --tag-other-bg: #23262e;
+      --tag-other-text: #d1d5db;
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    padding: 16px;
+  }
+  .wrap { max-width: 1000px; margin: 0 auto; }
+  h1 {
+    font-size: 1.25rem;
+    margin: 0 0 4px 0;
+  }
+  .subtitle {
+    color: var(--muted);
+    font-size: 0.85rem;
+    margin-bottom: 16px;
+  }
+  .toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 12px;
+  }
+  input[type="search"] {
+    flex: 1 1 200px;
+    padding: 8px 10px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--text);
+    font-size: 0.9rem;
+  }
+  button {
+    padding: 8px 14px;
+    border: none;
+    border-radius: 8px;
+    background: var(--accent);
+    color: var(--accent-text);
+    font-size: 0.9rem;
+    cursor: pointer;
+  }
+  button:disabled { opacity: 0.6; cursor: default; }
+  .meta {
+    font-size: 0.78rem;
+    color: var(--muted);
+    margin-bottom: 12px;
+  }
+  .card {
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow: hidden;
+  }
+  .table-scroll { overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  th, td {
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+    white-space: nowrap;
+  }
+  td.wrap-cell { white-space: normal; min-width: 220px; }
+  th { color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em; }
+  tr:hover td { background: var(--row-hover); }
+  .tag {
+    display: inline-block;
+    padding: 3px 9px;
+    border-radius: 999px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: var(--tag-other-bg);
+    color: var(--tag-other-text);
+  }
+  .tag.proc { background: var(--tag-bg); color: var(--tag-text); }
+  .tag.done { background: var(--tag-done-bg); color: var(--tag-done-text); }
+  .empty, .error {
+    padding: 32px 16px;
+    text-align: center;
+    color: var(--muted);
+  }
+  .error { color: #dc2626; }
+  .nilai { text-align: right; font-variant-numeric: tabular-nums; }
+  footer {
+    margin-top: 16px;
+    font-size: 0.75rem;
+    color: var(--muted);
+    text-align: center;
+  }
+  .spinner {
+    display: inline-block;
+    width: 14px; height: 14px;
+    border: 2px solid rgba(255,255,255,0.4);
+    border-top-color: #fff;
+    border-radius: 50%;
+    animation: spin 0.7s linear infinite;
+    vertical-align: middle;
+    margin-right: 6px;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>Status Tagihan Pusat</h1>
+  <div class="subtitle" id="subtitle">Memuat data...</div>
+
+  <div class="toolbar">
+    <input type="search" id="searchBox" placeholder="Cari No PRK / nama pekerjaan / status / orang..." />
+    <button id="refreshBtn">Refresh</button>
+  </div>
+  <div class="meta" id="metaInfo"></div>
+
+  <div class="card">
+    <div class="table-scroll">
+      <table id="dataTable">
+        <thead>
+          <tr>
+            <th>Nomor PRK</th>
+            <th>Nama Pekerjaan</th>
+            <th>Status</th>
+            <th class="nilai">Nilai (Eq. IDR)</th>
+          </tr>
+        </thead>
+        <tbody id="tbody"></tbody>
+      </table>
+    </div>
+    <div id="stateBox"></div>
+  </div>
+
+  <footer>Sumber: Google Sheets "Tagihan Pusat" &middot; data difilter otomatis untuk tahun &amp; bulan berjalan</footer>
+</div>
+
+<script>
+const SHEET_ID = "1YGe8t37hEcNnPdr8ChitJqfHhX0DG-Gd_p8Mc8lJgxc";
+const GID = "611486759";
+const CSV_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${GID}&_=${Date.now()}`;
+
+const MONTH_CANON = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agt","Sep","Okt","Nov","Des"];
+const MONTH_VARIANTS = {
+  "jan": "Jan",
+  "feb": "Feb",
+  "mar": "Mar",
+  "apr": "Apr",
+  "mei": "Mei", "may": "Mei",
+  "jun": "Jun", "june": "Jun",
+  "jul": "Jul", "july": "Jul",
+  "agt": "Agt", "ags": "Agt", "agu": "Agt", "aug": "Agt", "agustus": "Agt",
+  "sep": "Sep", "sept": "Sep",
+  "okt": "Okt", "oct": "Okt",
+  "nov": "Nov",
+  "des": "Des", "dec": "Des"
+};
+
+function normalizeMonth(raw) {
+  if (!raw) return null;
+  const key = raw.trim().toLowerCase().replace(/\./g, "");
+  return MONTH_VARIANTS[key] || null;
+}
+
+// --- Minimal RFC4180-ish CSV parser (handles quoted fields, embedded commas/newlines) ---
+function parseCSV(text) {
+  const rows = [];
+  let row = [];
+  let field = "";
+  let inQuotes = false;
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i];
+    if (inQuotes) {
+      if (c === '"') {
+        if (text[i + 1] === '"') { field += '"'; i++; }
+        else { inQuotes = false; }
+      } else {
+        field += c;
+      }
+    } else {
+      if (c === '"') {
+        inQuotes = true;
+      } else if (c === ",") {
+        row.push(field); field = "";
+      } else if (c === "\r") {
+        // skip, handled by \n
+      } else if (c === "\n") {
+        row.push(field); field = "";
+        rows.push(row); row = [];
+      } else {
+        field += c;
+      }
+    }
+  }
+  if (field.length > 0 || row.length > 0) { row.push(field); rows.push(row); }
+  return rows;
+}
+
+function roleFromX(xRaw) {
+  const x = (xRaw || "").trim().toLowerCase();
+  if (!x) return "";
+  if (x.includes("selesai")) return "Selesai";
+  if (x.includes("pic")) return "Staff";
+  if (x.includes("amn")) return "Asman";
+  if (x.includes("maker")) return "MSB";
+  if (x.includes("checker")) return "SRM";
+  if (x.includes("tax admin")) return "Tax Admin";
+  if (x.includes("approval") && x.includes("vendor")) return "Kontraktor";
+  if (x.includes("approver")) return "GM";
+  if (x.includes("verifikator pusat")) return "DIV PBH";
+  if (x.includes("kasir")) return "Kasir";
+  const m = x.match(/^([a-z])\./);
+  if (m && ["g","h","i","j","k"].includes(m[1])) return "Divisi Terkait";
+  return xRaw.trim();
+}
+
+function buildStatus(wRaw, xRaw) {
+  const w = (wRaw || "").trim();
+  const wLower = w.toLowerCase();
+  if (!w) return { label: "-", cls: "other" };
+  if (wLower.includes("bapp terbit") || wLower.includes("bap terbit") || wLower.includes("terbayar")) {
+    return { label: w, cls: "done" };
+  }
+  if (wLower.includes("on process vip") || wLower.includes("on process bap")) {
+    const wIndo = w.replace(/process/i, "proses");
+    const role = roleFromX(xRaw);
+    return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "proc" };
+  }
+  return { label: w, cls: "other" };
+}
+
+function fmtNumber(raw) {
+  const s = (raw || "").trim();
+  if (!s || s === "-") return "-";
+  return s;
+}
+
+function escapeHtml(s) {
+  return (s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c]));
+}
+
+let currentRows = [];
+
+async function loadData() {
+  const btn = document.getElementById("refreshBtn");
+  const stateBox = document.getElementById("stateBox");
+  const subtitle = document.getElementById("subtitle");
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Memuat...';
+  stateBox.innerHTML = "";
+
+  try {
+    const res = await fetch(CSV_URL, { cache: "no-store" });
+    if (!res.ok) throw new Error("HTTP " + res.status);
+    const text = await res.text();
+    const rows = parseCSV(text);
+
+    let headerIdx = -1;
+    for (let i = 0; i < rows.length; i++) {
+      const r = rows[i];
+      if (r[0] && r[0].trim() === "No" && r[2] && r[2].trim() === "Nomor PRK") {
+        headerIdx = i;
+        break;
+      }
+    }
+    if (headerIdx === -1) throw new Error("Header sheet tidak ditemukan (struktur mungkin berubah)");
+
+    const now = new Date();
+    const yearNow = String(now.getFullYear());
+    const monthNow = MONTH_CANON[now.getMonth()];
+
+    const filtered = [];
+    for (let i = headerIdx + 1; i < rows.length; i++) {
+      const r = rows[i];
+      if (!r || r.length < 24) continue;
+      const tahun = (r[1] || "").trim();
+      const bulanUsulanRaw = (r[21] || "").trim();
+      const bulanUsulan = normalizeMonth(bulanUsulanRaw);
+      if (tahun !== yearNow) continue;
+      if (bulanUsulan !== monthNow) continue;
+
+      const prk = (r[2] || "").trim();
+      const nama = (r[6] || "").trim();
+      const w = r[22] || "";
+      const x = r[23] || "";
+      const nilai = r[46] || "";
+
+      filtered.push({
+        prk: prk || "-",
+        nama: nama || "-",
+        status: buildStatus(w, x),
+        nilai: fmtNumber(nilai)
+      });
+    }
+
+    currentRows = filtered;
+    subtitle.textContent = `Menampilkan tagihan tahun ${yearNow}, bulan usulan ${monthNow} (otomatis mengikuti bulan berjalan)`;
+    document.getElementById("metaInfo").textContent =
+      `${filtered.length} dokumen ditemukan · Terakhir update: ${now.toLocaleString("id-ID", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "short", year: "numeric" })}`;
+
+    renderTable(document.getElementById("searchBox").value);
+  } catch (err) {
+    document.getElementById("tbody").innerHTML = "";
+    stateBox.innerHTML = `<div class="error">Gagal memuat data: ${escapeHtml(err.message)}. Coba klik Refresh lagi.</div>`;
+    subtitle.textContent = "Gagal memuat data";
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Refresh";
+  }
+}
+
+function renderTable(filterText) {
+  const tbody = document.getElementById("tbody");
+  const stateBox = document.getElementById("stateBox");
+  const q = (filterText || "").trim().toLowerCase();
+
+  const rows = !q ? currentRows : currentRows.filter(r =>
+    r.prk.toLowerCase().includes(q) ||
+    r.nama.toLowerCase().includes(q) ||
+    r.status.label.toLowerCase().includes(q)
+  );
+
+  if (rows.length === 0) {
+    tbody.innerHTML = "";
+    stateBox.innerHTML = `<div class="empty">Tidak ada dokumen yang cocok.</div>`;
+    return;
+  }
+  stateBox.innerHTML = "";
+  tbody.innerHTML = rows.map(r => `
+    <tr>
+      <td>${escapeHtml(r.prk)}</td>
+      <td class="wrap-cell">${escapeHtml(r.nama)}</td>
+      <td><span class="tag ${r.status.cls}">${escapeHtml(r.status.label)}</span></td>
+      <td class="nilai">${escapeHtml(r.nilai)}</td>
+    </tr>
+  `).join("");
+}
+
+document.getElementById("refreshBtn").addEventListener("click", loadData);
+document.getElementById("searchBox").addEventListener("input", e => renderTable(e.target.value));
+
+loadData();
+</script>
+</body>
+</html>
