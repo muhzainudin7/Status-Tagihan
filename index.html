@@ -21,6 +21,11 @@
     --tag-done-text: #065f46;
     --tag-other-bg: #f3f4f6;
     --tag-other-text: #374151;
+    --s1-bg: #fdeaea; --s1-text: #9f3a3a;
+    --s2-bg: #fdf0e3; --s2-text: #96551c;
+    --s3-bg: #fdf6dd; --s3-text: #85691a;
+    --s4-bg: #f0f7e0; --s4-text: #5a7422;
+    --s5-bg: #e7f6ec; --s5-text: #2e6b47;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -38,6 +43,11 @@
       --tag-done-text: #6ee7b7;
       --tag-other-bg: #23262e;
       --tag-other-text: #d1d5db;
+      --s1-bg: #34201f; --s1-text: #e79a9a;
+      --s2-bg: #33261a; --s2-text: #dcaa72;
+      --s3-bg: #322c18; --s3-text: #d3bb66;
+      --s4-bg: #27301b; --s4-text: #b1c877;
+      --s5-bg: #1a2f23; --s5-text: #7fc99e;
     }
   }
   * { box-sizing: border-box; }
@@ -93,21 +103,22 @@
     margin-bottom: 12px;
   }
   input[type="search"] {
-    flex: 1 1 200px;
-    padding: 8px 10px;
+    flex: 1 1 160px;
+    max-width: 320px;
+    padding: 5px 9px;
     border: 1px solid var(--border);
-    border-radius: 8px;
+    border-radius: 7px;
     background: var(--card);
     color: var(--text);
-    font-size: 0.9rem;
+    font-size: 0.78rem;
   }
   button {
-    padding: 8px 14px;
+    padding: 5px 11px;
     border: none;
-    border-radius: 8px;
+    border-radius: 7px;
     background: var(--accent);
     color: var(--accent-text);
-    font-size: 0.9rem;
+    font-size: 0.78rem;
     cursor: pointer;
   }
   button:disabled { opacity: 0.6; cursor: default; }
@@ -144,6 +155,11 @@
   }
   .tag.proc { background: var(--tag-bg); color: var(--tag-text); }
   .tag.done { background: var(--tag-done-bg); color: var(--tag-done-text); }
+  .tag.s1 { background: var(--s1-bg); color: var(--s1-text); }
+  .tag.s2 { background: var(--s2-bg); color: var(--s2-text); }
+  .tag.s3 { background: var(--s3-bg); color: var(--s3-text); }
+  .tag.s4 { background: var(--s4-bg); color: var(--s4-text); }
+  .tag.s5 { background: var(--s5-bg); color: var(--s5-text); }
   .summary {
     display: grid;
     grid-template-columns: repeat(4, 1fr);
@@ -319,25 +335,29 @@ function roleFromX(xRaw) {
   return xRaw.trim();
 }
 
+// Stage colors: s1 (Belum Proses, kemerahan) -> s2 (BAPP) -> s3 (BAP) -> s4 (VIP) -> s5 (Terbayar, hijau)
 function buildStatus(wRaw, xRaw) {
   const w = (wRaw || "").trim();
   const wLower = w.toLowerCase();
-  if (!w || w === "-") return { label: "Belum Proses", cls: "other", group: "none" };
+  if (!w || w === "-") return { label: "Belum Proses", cls: "s1", group: "none" };
   if (wLower.includes("terbayar")) {
-    return { label: "Terbayar", cls: "done", group: "terbayar" };
+    return { label: "Terbayar", cls: "s5", group: "terbayar" };
   }
   if (wLower.includes("on process vip")) {
     const wIndo = w.replace(/process/i, "proses");
     const role = roleFromX(xRaw);
-    return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "proc", group: "vip" };
+    return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "s4", group: "vip" };
   }
   if (wLower.includes("on process bap")) {
     const wIndo = w.replace(/process/i, "proses");
     const role = roleFromX(xRaw);
-    return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "proc", group: "ipms" };
+    return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "s3", group: "ipms" };
   }
-  if (wLower.includes("bapp") || wLower.includes("bap")) {
-    return { label: w, cls: wLower.includes("terbit") ? "done" : "other", group: "ipms" };
+  if (wLower.includes("bapp")) {
+    return { label: w, cls: "s2", group: "ipms" };
+  }
+  if (wLower.includes("bap")) {
+    return { label: w, cls: "s3", group: "ipms" };
   }
   return { label: w, cls: "other", group: "other" };
 }
