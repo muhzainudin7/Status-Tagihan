@@ -49,9 +49,36 @@
     padding: 16px;
   }
   .wrap { max-width: 1000px; margin: 0 auto; }
+  .banner {
+    display: flex;
+    align-items: center;
+    gap: 14px;
+    background: url("background-PLN.jpg") center / cover no-repeat;
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 18px 20px;
+    margin-bottom: 14px;
+  }
+  .banner img {
+    height: 52px;
+    width: auto;
+    flex-shrink: 0;
+    background: #ffffff;
+    border-radius: 10px;
+    padding: 6px;
+    box-shadow: 0 1px 4px rgba(0,0,0,0.12);
+  }
   h1 {
     font-size: 1.25rem;
-    margin: 0 0 4px 0;
+    margin: 0;
+    color: #1e293b;
+    text-shadow: 0 1px 2px rgba(255,255,255,0.6);
+  }
+  .banner .tagline {
+    font-size: 0.8rem;
+    color: #475569;
+    margin-top: 2px;
+    text-shadow: 0 1px 2px rgba(255,255,255,0.6);
   }
   .subtitle {
     color: var(--muted);
@@ -119,9 +146,12 @@
   .tag.done { background: var(--tag-done-bg); color: var(--tag-done-text); }
   .summary {
     display: grid;
-    grid-template-columns: repeat(3, 1fr);
+    grid-template-columns: repeat(4, 1fr);
     gap: 8px;
     margin-bottom: 12px;
+  }
+  @media (max-width: 560px) {
+    .summary { grid-template-columns: repeat(2, 1fr); }
   }
   .stat {
     background: var(--card);
@@ -161,13 +191,20 @@
 </head>
 <body>
 <div class="wrap">
-  <h1>Status Tagihan Pusat</h1>
+  <div class="banner">
+    <img src="logo-PLN.png" alt="Logo PLN">
+    <div>
+      <h1>Status Tagihan Pusat</h1>
+      <div class="tagline">Monitoring proses dokumen tagihan</div>
+    </div>
+  </div>
   <div class="subtitle" id="subtitle">Memuat data...</div>
 
   <div class="summary" id="summaryBox" style="display:none">
     <div class="stat vip"><div class="num" id="statVip">0</div><div class="lbl">Proses VIP</div></div>
     <div class="stat"><div class="num" id="statIpms">0</div><div class="lbl">Proses IPMS</div></div>
     <div class="stat done"><div class="num" id="statPaid">0</div><div class="lbl">Terbayar</div></div>
+    <div class="stat"><div class="num" id="statNone">0</div><div class="lbl">Belum Proses</div></div>
   </div>
 
   <div class="toolbar">
@@ -278,7 +315,7 @@ function roleFromX(xRaw) {
 function buildStatus(wRaw, xRaw) {
   const w = (wRaw || "").trim();
   const wLower = w.toLowerCase();
-  if (!w) return { label: "-", cls: "other", group: "other" };
+  if (!w || w === "-") return { label: "-", cls: "other", group: "none" };
   if (wLower.includes("terbayar")) {
     return { label: "Terbayar", cls: "done", group: "terbayar" };
   }
@@ -365,13 +402,14 @@ async function loadData() {
     currentRows = filtered;
     subtitle.style.display = "none";
 
-    const counts = { vip: 0, ipms: 0, terbayar: 0 };
+    const counts = { vip: 0, ipms: 0, terbayar: 0, none: 0 };
     for (const r of filtered) {
       if (r.status.group in counts) counts[r.status.group]++;
     }
     document.getElementById("statVip").textContent = counts.vip;
     document.getElementById("statIpms").textContent = counts.ipms;
     document.getElementById("statPaid").textContent = counts.terbayar;
+    document.getElementById("statNone").textContent = counts.none;
     document.getElementById("summaryBox").style.display = "";
 
     document.getElementById("metaInfo").textContent =
