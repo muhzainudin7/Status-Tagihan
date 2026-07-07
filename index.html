@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
-<title>Status Tagihan Pusat</title>
+<title>Status Tagihan OPK</title>
 <style>
   :root {
     color-scheme: light dark;
@@ -163,6 +163,7 @@
   .stat .lbl { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
   .stat.vip .num { color: var(--tag-text); }
   .stat.done .num { color: var(--tag-done-text); }
+  .srcTag { font-size: 0.68rem; color: var(--muted); }
   .empty, .error {
     padding: 32px 16px;
     text-align: center;
@@ -194,8 +195,8 @@
   <div class="banner">
     <img src="logo-PLN.png" alt="Logo PLN">
     <div>
-      <h1>Status Tagihan Pusat</h1>
-      <div class="tagline">Monitoring proses dokumen tagihan</div>
+      <h1>Status Tagihan OPK</h1>
+      <div class="tagline">Monitoring Proses Dokumen Tagihan - BPO OPK</div>
     </div>
   </div>
   <div class="subtitle" id="subtitle">Memuat data...</div>
@@ -230,28 +231,34 @@
     <div id="stateBox"></div>
   </div>
 
-  <footer>Sumber: Google Sheets "Monitoring Status Tagihan OPK"</footer>
+  <footer>Dashboard Live by Sub-Bidang Administrasi Teknik.<br>Sumber: Google Sheets "Monitoring Status Tagihan OPK"</footer>
 </div>
 
 <script>
 const SHEET_ID = "1YGe8t37hEcNnPdr8ChitJqfHhX0DG-Gd_p8Mc8lJgxc";
-const GID = "611486759";
-const CSV_URL = `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${GID}&_=${Date.now()}`;
+// 0-based column indexes per sheet (A=0, B=1, ...)
+const SOURCES = [
+  { name: "Pusat", gid: "611486759", cols: { tahun: 1, prk: 2, nama: 6, bulan: 21, status: 22, proses: 23, nilai: 46 } },
+  { name: "Unit",  gid: "25189397", cols: { tahun: 1, prk: 2, nama: 6, bulan: 35, status: 21, proses: 22, nilai: 16 } }
+];
+function csvUrl(gid) {
+  return `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${gid}&_=${Date.now()}`;
+}
 
 const MONTH_CANON = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agt","Sep","Okt","Nov","Des"];
 const MONTH_VARIANTS = {
-  "jan": "Jan",
-  "feb": "Feb",
-  "mar": "Mar",
-  "apr": "Apr",
+  "jan": "Jan", "januari": "Jan", "january": "Jan",
+  "feb": "Feb", "februari": "Feb", "february": "Feb",
+  "mar": "Mar", "maret": "Mar", "march": "Mar",
+  "apr": "Apr", "april": "Apr",
   "mei": "Mei", "may": "Mei",
-  "jun": "Jun", "june": "Jun",
-  "jul": "Jul", "july": "Jul",
-  "agt": "Agt", "ags": "Agt", "agu": "Agt", "aug": "Agt", "agustus": "Agt",
-  "sep": "Sep", "sept": "Sep",
-  "okt": "Okt", "oct": "Okt",
-  "nov": "Nov",
-  "des": "Des", "dec": "Des"
+  "jun": "Jun", "juni": "Jun", "june": "Jun",
+  "jul": "Jul", "juli": "Jul", "july": "Jul",
+  "agt": "Agt", "ags": "Agt", "agu": "Agt", "aug": "Agt", "agustus": "Agt", "august": "Agt",
+  "sep": "Sep", "sept": "Sep", "september": "Sep",
+  "okt": "Okt", "oct": "Okt", "oktober": "Okt", "october": "Okt",
+  "nov": "Nov", "november": "Nov",
+  "des": "Des", "dec": "Des", "desember": "Des", "december": "Des"
 };
 
 function normalizeMonth(raw) {
@@ -315,7 +322,7 @@ function roleFromX(xRaw) {
 function buildStatus(wRaw, xRaw) {
   const w = (wRaw || "").trim();
   const wLower = w.toLowerCase();
-  if (!w || w === "-") return { label: "-", cls: "other", group: "none" };
+  if (!w || w === "-") return { label: "Belum Proses", cls: "other", group: "none" };
   if (wLower.includes("terbayar")) {
     return { label: "Terbayar", cls: "done", group: "terbayar" };
   }
@@ -356,47 +363,48 @@ async function loadData() {
   stateBox.innerHTML = "";
 
   try {
-    const res = await fetch(CSV_URL, { cache: "no-store" });
-    if (!res.ok) throw new Error("HTTP " + res.status);
-    const text = await res.text();
-    const rows = parseCSV(text);
-
-    let headerIdx = -1;
-    for (let i = 0; i < rows.length; i++) {
-      const r = rows[i];
-      if (r[0] && r[0].trim() === "No" && r[2] && r[2].trim() === "Nomor PRK") {
-        headerIdx = i;
-        break;
-      }
-    }
-    if (headerIdx === -1) throw new Error("Header sheet tidak ditemukan (struktur mungkin berubah)");
-
     const now = new Date();
     const yearNow = String(now.getFullYear());
     const monthNow = MONTH_CANON[now.getMonth()];
 
+    const texts = await Promise.all(SOURCES.map(async (src) => {
+      const res = await fetch(csvUrl(src.gid), { cache: "no-store" });
+      if (!res.ok) throw new Error(`HTTP ${res.status} (sheet ${src.name})`);
+      return res.text();
+    }));
+
     const filtered = [];
-    for (let i = headerIdx + 1; i < rows.length; i++) {
-      const r = rows[i];
-      if (!r || r.length < 24) continue;
-      const tahun = (r[1] || "").trim();
-      const bulanUsulanRaw = (r[21] || "").trim();
-      const bulanUsulan = normalizeMonth(bulanUsulanRaw);
-      if (tahun !== yearNow) continue;
-      if (bulanUsulan !== monthNow) continue;
+    for (let s = 0; s < SOURCES.length; s++) {
+      const src = SOURCES[s];
+      const c = src.cols;
+      const rows = parseCSV(texts[s]);
 
-      const prk = (r[2] || "").trim();
-      const nama = (r[6] || "").trim();
-      const w = r[22] || "";
-      const x = r[23] || "";
-      const nilai = r[46] || "";
+      let headerIdx = -1;
+      for (let i = 0; i < rows.length; i++) {
+        const r = rows[i];
+        if (r[0] && r[0].trim() === "No" && r[2] && r[2].trim() === "Nomor PRK") {
+          headerIdx = i;
+          break;
+        }
+      }
+      if (headerIdx === -1) throw new Error(`Header sheet ${src.name} tidak ditemukan (struktur mungkin berubah)`);
 
-      filtered.push({
-        prk: prk || "-",
-        nama: nama || "-",
-        status: buildStatus(w, x),
-        nilai: fmtNumber(nilai)
-      });
+      for (let i = headerIdx + 1; i < rows.length; i++) {
+        const r = rows[i];
+        if (!r || r.length <= c.bulan) continue;
+        const tahun = (r[c.tahun] || "").trim();
+        const bulanUsulan = normalizeMonth((r[c.bulan] || "").trim());
+        if (tahun !== yearNow) continue;
+        if (bulanUsulan !== monthNow) continue;
+
+        filtered.push({
+          src: src.name,
+          prk: (r[c.prk] || "").trim() || "-",
+          nama: (r[c.nama] || "").trim() || "-",
+          status: buildStatus(r[c.status] || "", r[c.proses] || ""),
+          nilai: fmtNumber(r[c.nilai] || "")
+        });
+      }
     }
 
     currentRows = filtered;
@@ -435,7 +443,8 @@ function renderTable(filterText) {
   const rows = !q ? currentRows : currentRows.filter(r =>
     r.prk.toLowerCase().includes(q) ||
     r.nama.toLowerCase().includes(q) ||
-    r.status.label.toLowerCase().includes(q)
+    r.status.label.toLowerCase().includes(q) ||
+    r.src.toLowerCase().includes(q)
   );
 
   if (rows.length === 0) {
@@ -446,7 +455,7 @@ function renderTable(filterText) {
   stateBox.innerHTML = "";
   tbody.innerHTML = rows.map(r => `
     <tr>
-      <td>${escapeHtml(r.prk)}</td>
+      <td>${escapeHtml(r.prk)}<div class="srcTag">${escapeHtml(r.src)}</div></td>
       <td class="wrap-cell">${escapeHtml(r.nama)}</td>
       <td><span class="tag ${r.status.cls}">${escapeHtml(r.status.label)}</span></td>
       <td class="nilai">${escapeHtml(r.nilai)}</td>
