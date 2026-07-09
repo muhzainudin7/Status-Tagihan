@@ -347,13 +347,20 @@ function buildStatus(wRaw, xRaw) {
     const role = roleFromX(xRaw);
     return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "s4", group: "vip" };
   }
-  if (wLower.includes("on process bap")) {
+  if (wLower.includes("on process vip")) {
     const wIndo = w.replace(/process/i, "proses");
+    const role = roleFromX(xRaw);
+    return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "s4", group: "vip" };
+  }
+  if (wLower.includes("on process bap") || wLower.includes("proses bapp")) {
+    let wIndo = w.replace(/process/i, "proses").replace(/^proses\s+/i, "On proses ");
     const role = roleFromX(xRaw);
     return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "s3", group: "ipms" };
   }
   if (wLower.includes("bapp")) {
-    return { label: w, cls: "s2", group: "ipms" };
+    const role = roleFromX(xRaw);
+    const label = role ? `On proses BAPP di ${role}` : w;
+    return { label, cls: "s2", group: "ipms" };
   }
   if (wLower.includes("bap")) {
     return { label: w, cls: "s3", group: "ipms" };
