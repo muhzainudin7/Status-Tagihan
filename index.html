@@ -176,6 +176,7 @@
   }
   .stat .num { font-size: 1.35rem; font-weight: 700; line-height: 1.2; }
   .stat .lbl { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
+  .stat .sublbl { font-size: 0.66rem; color: var(--muted); margin-top: 2px; }
   .stat.vip .num { color: var(--tag-text); }
   .stat.done .num { color: var(--tag-done-text); }
   .srcTag { font-size: 0.68rem; color: var(--muted); }
@@ -218,7 +219,11 @@
 
   <div class="summary" id="summaryBox" style="display:none">
     <div class="stat vip"><div class="num" id="statVip">0</div><div class="lbl">Proses VIP</div></div>
-    <div class="stat"><div class="num" id="statIpms">0</div><div class="lbl">Proses IPMS</div></div>
+    <div class="stat">
+      <div class="num" id="statIpms">0</div>
+      <div class="lbl">Proses IPMS</div>
+      <div class="sublbl" id="statIpmsBreakdown">BAPP 0 · BAP 0</div>
+    </div>
     <div class="stat done"><div class="num" id="statPaid">0</div><div class="lbl">Terbayar</div></div>
     <div class="stat"><div class="num" id="statNone">0</div><div class="lbl">Belum Proses</div></div>
   </div>
@@ -355,15 +360,16 @@ function buildStatus(wRaw, xRaw) {
   if (wLower.includes("on process bap") || wLower.includes("proses bapp")) {
     let wIndo = w.replace(/process/i, "proses").replace(/^proses\s+/i, "On proses ");
     const role = roleFromX(xRaw);
-    return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "s3", group: "ipms" };
+    const sub = wLower.includes("bapp") ? "bapp" : "bap";
+    return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "s3", group: "ipms", sub: sub };
   }
   if (wLower.includes("bapp")) {
     const role = roleFromX(xRaw);
     const label = role ? `On proses BAPP di ${role}` : w;
-    return { label, cls: "s2", group: "ipms" };
+    return { label, cls: "s2", group: "ipms", sub: "bapp" };
   }
   if (wLower.includes("bap")) {
-    return { label: w, cls: "s3", group: "ipms" };
+    return { label: w, cls: "s3", group: "ipms", sub: "bap" };
   }
   return { label: w, cls: "other", group: "other" };
 }
@@ -436,12 +442,17 @@ async function loadData() {
     currentRows = filtered;
     subtitle.style.display = "none";
 
-    const counts = { vip: 0, ipms: 0, terbayar: 0, none: 0 };
+    const counts = { vip: 0, ipms: 0, terbayar: 0, none: 0, ipmsBapp: 0, ipmsBap: 0 };
     for (const r of filtered) {
       if (r.status.group in counts) counts[r.status.group]++;
+      if (r.status.group === "ipms" && r.status.sub) {
+        if (r.status.sub === "bapp") counts.ipmsBapp++;
+        else if (r.status.sub === "bap") counts.ipmsBap++;
+      }
     }
     document.getElementById("statVip").textContent = counts.vip;
     document.getElementById("statIpms").textContent = counts.ipms;
+    document.getElementById("statIpmsBreakdown").textContent = `BAPP ${counts.ipmsBapp} · BAP ${counts.ipmsBap}`;
     document.getElementById("statPaid").textContent = counts.terbayar;
     document.getElementById("statNone").textContent = counts.none;
     document.getElementById("summaryBox").style.display = "";
