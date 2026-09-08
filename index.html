@@ -256,10 +256,27 @@
 
 <script>
 const SHEET_ID = "1YGe8t37hEcNnPdr8ChitJqfHhX0DG-Gd_p8Mc8lJgxc";
-// 0-based column indexes per sheet (A=0, B=1, ...)
+// Kolom dicari lewat judul di baris header sheet. `cols` (indeks 0-based, A=0, B=1, ...)
+// hanya dipakai sebagai cadangan kalau judulnya tidak ketemu.
 const SOURCES = [
-  { name: "Pusat", gid: "611486759", cols: { tahun: 1, prk: 2, nama: 6, bulan: 21, status: 22, proses: 23, nilai: 46 } },
-  { name: "Unit",  gid: "25189397", cols: { tahun: 1, prk: 2, nama: 6, bulan: 35, status: 21, proses: 22, nilai: 16 } }
+  {
+    name: "Pusat", gid: "611486759",
+    headers: {
+      tahun: ["Tahun"], prk: ["Nomor PRK"], nama: ["Nama Pekerjaan"],
+      bulan: ["Bulan Usulan"], status: ["Status Dokumen"],
+      proses: ["Proses VIP / IPMS"], nilai: ["Eq. IDR"]
+    },
+    cols: { tahun: 1, prk: 2, nama: 7, bulan: 22, status: 23, proses: 24, nilai: 47 }
+  },
+  {
+    name: "Unit", gid: "25189397",
+    headers: {
+      tahun: ["Tahun"], prk: ["Nomor PRK"], nama: ["Nama Pekerjaan"],
+      bulan: ["Usulan Bulan"], status: ["Status Dokumen"],
+      proses: ["Proses VIP / IPMS"], nilai: ["Nilai Tagihan IDR"]
+    },
+    cols: { tahun: 1, prk: 2, nama: 6, bulan: 35, status: 21, proses: 22, nilai: 16 }
+  }
 ];
 function csvUrl(gid) {
   return `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${gid}&_=${Date.now()}`;
@@ -285,6 +302,36 @@ function normalizeMonth(raw) {
   if (!raw) return null;
   const key = raw.trim().toLowerCase().replace(/\./g, "");
   return MONTH_VARIANTS[key] || null;
+}
+
+// Ratakan newline dan spasi ganda dalam judul kolom, biar cocok walau sel di-wrap.
+function normalizeHeader(raw) {
+  return (raw || "").replace(/\s+/g, " ").trim().toLowerCase();
+}
+
+// Cari indeks tiap kolom dari judulnya di baris header. Cocokkan persis (bukan
+// substring) karena ada judul yang mirip: "Bulan Bayar" vs "Bulan Usulan",
+// "Nilai Tagihan (Eq. IDR)" vs "Eq. IDR".
+function resolveCols(headerRow, src) {
+  const byTitle = new Map();
+  for (let i = 0; i < headerRow.length; i++) {
+    const key = normalizeHeader(headerRow[i]);
+    if (key && !byTitle.has(key)) byTitle.set(key, i);
+  }
+
+  const cols = {};
+  const fellBack = [];
+  for (const field of Object.keys(src.cols)) {
+    const candidates = (src.headers && src.headers[field]) || [];
+    let idx;
+    for (const title of candidates) {
+      const found = byTitle.get(normalizeHeader(title));
+      if (found !== undefined) { idx = found; break; }
+    }
+    if (idx === undefined) { idx = src.cols[field]; fellBack.push(field); }
+    cols[field] = idx;
+  }
+  return { cols, fellBack };
 }
 
 // --- Minimal RFC4180-ish CSV parser (handles quoted fields, embedded commas/newlines) ---
@@ -321,8 +368,8 @@ function parseCSV(text) {
   return rows;
 }
 
-function roleFromX(xRaw) {
-  const x = (xRaw || "").trim().toLowerCase();
+function roleFromProses(prosesRaw) {
+  const x = (prosesRaw || "").trim().toLowerCase();
   if (!x) return "";
   if (x.includes("selesai")) return "Selesai";
   if (x.includes("pic")) return "Staff";
@@ -336,12 +383,12 @@ function roleFromX(xRaw) {
   if (x.includes("kasir")) return "Kasir";
   const m = x.match(/^([a-z])\./);
   if (m && ["g","h","i","j","k"].includes(m[1])) return "Divisi Terkait";
-  return xRaw.trim();
+  return prosesRaw.trim();
 }
 
 // Stage colors: s1 (Belum Proses, kemerahan) -> s2 (BAPP) -> s3 (BAP) -> s4 (VIP) -> s5 (Terbayar, hijau)
-function buildStatus(wRaw, xRaw) {
-  const w = (wRaw || "").trim();
+function buildStatus(statusRaw, prosesRaw) {
+  const w = (statusRaw || "").trim();
   const wLower = w.toLowerCase();
   if (!w || w === "-") return { label: "Belum Proses", cls: "s1", group: "none" };
   if (wLower.includes("terbayar")) {
@@ -349,22 +396,17 @@ function buildStatus(wRaw, xRaw) {
   }
   if (wLower.includes("on process vip")) {
     const wIndo = w.replace(/process/i, "proses");
-    const role = roleFromX(xRaw);
-    return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "s4", group: "vip" };
-  }
-  if (wLower.includes("on process vip")) {
-    const wIndo = w.replace(/process/i, "proses");
-    const role = roleFromX(xRaw);
+    const role = roleFromProses(prosesRaw);
     return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "s4", group: "vip" };
   }
   if (wLower.includes("on process bap") || wLower.includes("proses bapp")) {
     let wIndo = w.replace(/process/i, "proses").replace(/^proses\s+/i, "On proses ");
-    const role = roleFromX(xRaw);
+    const role = roleFromProses(prosesRaw);
     const sub = wLower.includes("bapp") ? "bapp" : "bap";
     return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "s3", group: "ipms", sub: sub };
   }
   if (wLower.includes("bapp")) {
-    const role = roleFromX(xRaw);
+    const role = roleFromProses(prosesRaw);
     const label = role ? `On proses BAPP di ${role}` : w;
     return { label, cls: "s2", group: "ipms", sub: "bapp" };
   }
@@ -406,20 +448,26 @@ async function loadData() {
     }));
 
     const filtered = [];
+    const colWarnings = [];
     for (let s = 0; s < SOURCES.length; s++) {
       const src = SOURCES[s];
-      const c = src.cols;
       const rows = parseCSV(texts[s]);
 
       let headerIdx = -1;
       for (let i = 0; i < rows.length; i++) {
-        const r = rows[i];
-        if (r[0] && r[0].trim() === "No" && r[2] && r[2].trim() === "Nomor PRK") {
+        if (rows[i].some(cell => normalizeHeader(cell) === "nomor prk")) {
           headerIdx = i;
           break;
         }
       }
       if (headerIdx === -1) throw new Error(`Header sheet ${src.name} tidak ditemukan (struktur mungkin berubah)`);
+
+      const resolved = resolveCols(rows[headerIdx], src);
+      const c = resolved.cols;
+      if (resolved.fellBack.length) {
+        console.warn(`Sheet ${src.name}: judul kolom tidak ditemukan untuk ${resolved.fellBack.join(", ")} — pakai indeks cadangan.`);
+        colWarnings.push(`${src.name}: ${resolved.fellBack.join(", ")}`);
+      }
 
       for (let i = headerIdx + 1; i < rows.length; i++) {
         const r = rows[i];
@@ -457,8 +505,11 @@ async function loadData() {
     document.getElementById("statNone").textContent = counts.none;
     document.getElementById("summaryBox").style.display = "";
 
+    const warnText = colWarnings.length
+      ? ` · ⚠ kolom ${colWarnings.join("; ")} (pakai indeks cadangan)`
+      : "";
     document.getElementById("metaInfo").textContent =
-      `${filtered.length} dokumen ditemukan · Terakhir update: ${now.toLocaleString("id-ID", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "short", year: "numeric" })}`;
+      `${filtered.length} dokumen ditemukan · Terakhir update: ${now.toLocaleString("id-ID", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "short", year: "numeric" })}${warnText}`;
 
     renderTable(document.getElementById("searchBox").value);
   } catch (err) {
