@@ -185,6 +185,17 @@
     border-color: var(--accent);
     box-shadow: inset 0 0 0 1px var(--accent);
   }
+  .opkBar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
+  .opkBar button {
+    padding: 6px 14px;
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    font-size: 0.82rem;
+    font-weight: 600;
+  }
+  .opkBar button:hover:not(:disabled) { border-color: var(--muted); }
+  .opkBar button.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
   .stat .amt { font-size: 0.8rem; font-weight: 600; font-variant-numeric: tabular-nums; margin: 1px 0 2px; }
   .stat .num { font-size: 1.35rem; font-weight: 700; line-height: 1.2; }
   .stat .lbl { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
@@ -228,6 +239,13 @@
     </div>
   </div>
   <div class="subtitle" id="subtitle">Memuat data...</div>
+
+  <div class="opkBar" id="opkBar" style="display:none" role="group" aria-label="Filter BPO">
+    <button type="button" data-opk="all" class="active" aria-pressed="true">Semua</button>
+    <button type="button" data-opk="OPK 1" aria-pressed="false">OPK 1</button>
+    <button type="button" data-opk="OPK 2" aria-pressed="false">OPK 2</button>
+    <button type="button" data-opk="Lainnya" aria-pressed="false" style="display:none">Lainnya</button>
+  </div>
 
   <div class="summary" id="summaryBox" style="display:none">
     <div class="stat vip" data-group="vip" data-label="Proses VIP" role="button" tabindex="0" aria-pressed="false">
@@ -303,8 +321,42 @@ const SOURCES = [
     cols: { tahun: 1, prk: 2, nama: 6, bulan: 35, status: 21, proses: 22, nilai: 16 }
   }
 ];
-function csvUrl(gid) {
-  return `https://docs.google.com/spreadsheets/d/${SHEET_ID}/export?format=csv&gid=${gid}&_=${Date.now()}`;
+// Sheet LKAI: penentu BPO (OPK 1 / OPK 2 / ...) per nomor PRK. Kolom A = BPO, kolom E = No PRK.
+const LKAI = {
+  name: "LKAI", sheetId: "1cZzH3M6-VN1l3iKxuRtL-PHlKbYdCOiFNqGCPgBYP2w", gid: "1855677707",
+  headers: { bpo: ["BPO"], prk: ["No PRK"] },
+  cols: { bpo: 0, prk: 4 }
+};
+function csvUrl(gid, sheetId = SHEET_ID) {
+  return `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}&_=${Date.now()}`;
+}
+
+function prkKey(s) {
+  return (s || "").trim().toUpperCase().replace(/\s+/g, "");
+}
+
+// "OPK 1", "OPK I", "opk1" -> "OPK 1"; selain OPK 1/2 -> "Lainnya".
+function opkCategory(bpoRaw) {
+  const x = (bpoRaw || "").trim().toUpperCase().replace(/\s+/g, "");
+  if (x === "OPK1" || x === "OPKI") return "OPK 1";
+  if (x === "OPK2" || x === "OPKII") return "OPK 2";
+  return "Lainnya";
+}
+
+// Bangun peta No PRK -> BPO dari CSV LKAI.
+function buildBpoMap(text) {
+  const rows = parseCSV(text);
+  const headerIdx = rows.findIndex(r => r.some(cell => normalizeHeader(cell) === "no prk"));
+  if (headerIdx === -1) throw new Error("Header sheet LKAI tidak ditemukan");
+  const { cols } = resolveCols(rows[headerIdx], LKAI);
+  const map = new Map();
+  for (let i = headerIdx + 1; i < rows.length; i++) {
+    const r = rows[i];
+    const key = prkKey(r[cols.prk]);
+    const bpo = (r[cols.bpo] || "").trim();
+    if (key && bpo && !map.has(key)) map.set(key, bpo);
+  }
+  return map;
 }
 
 const MONTH_CANON = ["Jan","Feb","Mar","Apr","Mei","Jun","Jul","Agt","Sep","Okt","Nov","Des"];
@@ -490,15 +542,63 @@ function escapeHtml(s) {
 
 let currentRows = [];
 let activeGroup = null; // filter dari kartu ringkasan; null = semua
+let activeOpk = "all";  // filter BPO: "all" | "OPK 1" | "OPK 2" | "Lainnya"
 let metaBase = "";
+
+function rowsForOpk() {
+  return activeOpk === "all" ? currentRows : currentRows.filter(r => r.opkCat === activeOpk);
+}
 
 function updateMeta() {
   let text = metaBase;
+  const parts = [];
+  if (activeOpk !== "all") parts.push(activeOpk);
   if (activeGroup) {
     const card = document.querySelector(`.stat[data-group="${activeGroup}"]`);
-    text += ` · Filter: ${card ? card.dataset.label : activeGroup} (klik lagi untuk menghapus)`;
+    parts.push(card ? card.dataset.label : activeGroup);
   }
+  if (parts.length) text += ` · Filter: ${parts.join(", ")} (klik lagi untuk menghapus)`;
   document.getElementById("metaInfo").textContent = text;
+}
+
+// Hitung ulang jumlah dokumen & nilai di kartu, sesuai filter OPK yang aktif.
+function renderSummary() {
+  const counts = { vip: 0, ipms: 0, terbayar: 0, none: 0, ipmsBapp: 0, ipmsBap: 0 };
+  const sums = { vip: 0, ipms: 0, terbayar: 0, none: 0 };
+  for (const r of rowsForOpk()) {
+    if (r.status.group in counts) counts[r.status.group]++;
+    if (r.status.group in sums) sums[r.status.group] += r.nilaiNum;
+    if (r.status.group === "ipms" && r.status.sub) {
+      if (r.status.sub === "bapp") counts.ipmsBapp++;
+      else if (r.status.sub === "bap") counts.ipmsBap++;
+    }
+  }
+  document.getElementById("statVip").textContent = counts.vip;
+  document.getElementById("statIpms").textContent = counts.ipms;
+  document.getElementById("statIpmsBreakdown").textContent = `BAPP ${counts.ipmsBapp} · BAP ${counts.ipmsBap}`;
+  document.getElementById("statPaid").textContent = counts.terbayar;
+  document.getElementById("statNone").textContent = counts.none;
+  for (const [id, group] of [["amtVip","vip"],["amtIpms","ipms"],["amtPaid","terbayar"],["amtNone","none"]]) {
+    const el = document.getElementById(id);
+    el.textContent = fmtRupiahShort(sums[group]);
+    el.title = fmtRupiahFull(sums[group]);
+  }
+}
+
+function syncOpkButtons() {
+  for (const b of document.querySelectorAll("#opkBar button")) {
+    const on = b.dataset.opk === activeOpk;
+    b.classList.toggle("active", on);
+    b.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+}
+
+function setActiveOpk(opk) {
+  activeOpk = (opk === activeOpk && opk !== "all") ? "all" : opk;
+  syncOpkButtons();
+  renderSummary();
+  updateMeta();
+  renderTable(document.getElementById("searchBox").value);
 }
 
 function setActiveGroup(group) {
@@ -526,11 +626,18 @@ async function loadData() {
     const yearNow = String(now.getFullYear());
     const monthNow = MONTH_CANON[now.getMonth()];
 
+    // LKAI dimuat terpisah: kalau gagal, data utama tetap tampil tanpa filter OPK.
+    const lkaiPromise = fetch(csvUrl(LKAI.gid, LKAI.sheetId), { cache: "no-store" })
+      .then(res => { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.text(); })
+      .then(buildBpoMap)
+      .catch(err => { console.warn("Gagal memuat LKAI:", err); return null; });
+
     const texts = await Promise.all(SOURCES.map(async (src) => {
       const res = await fetch(csvUrl(src.gid), { cache: "no-store" });
       if (!res.ok) throw new Error(`HTTP ${res.status} (sheet ${src.name})`);
       return res.text();
     }));
+    const bpoMap = await lkaiPromise;
 
     const filtered = [];
     const colWarnings = [];
@@ -562,9 +669,13 @@ async function loadData() {
         if (tahun !== yearNow) continue;
         if (bulanUsulan !== monthNow) continue;
 
+        const prk = (r[c.prk] || "").trim();
+        const bpo = bpoMap ? (bpoMap.get(prkKey(prk)) || "Tidak terdaftar") : "";
         filtered.push({
           src: src.name,
-          prk: (r[c.prk] || "").trim() || "-",
+          opk: bpo,
+          opkCat: bpoMap ? opkCategory(bpo) : "",
+          prk: prk || "-",
           nama: (r[c.nama] || "").trim() || "-",
           status: buildStatus(r[c.status] || "", r[c.proses] || ""),
           nilai: fmtNumber(r[c.nilai] || ""),
@@ -576,31 +687,23 @@ async function loadData() {
     currentRows = filtered;
     subtitle.style.display = "none";
 
-    const counts = { vip: 0, ipms: 0, terbayar: 0, none: 0, ipmsBapp: 0, ipmsBap: 0 };
-    const sums = { vip: 0, ipms: 0, terbayar: 0, none: 0 };
-    for (const r of filtered) {
-      if (r.status.group in counts) counts[r.status.group]++;
-      if (r.status.group in sums) sums[r.status.group] += r.nilaiNum;
-      if (r.status.group === "ipms" && r.status.sub) {
-        if (r.status.sub === "bapp") counts.ipmsBapp++;
-        else if (r.status.sub === "bap") counts.ipmsBap++;
-      }
+    // Tombol OPK: nonaktif kalau LKAI gagal; "Lainnya" hanya muncul kalau ada isinya.
+    const hasLainnya = !!bpoMap && filtered.some(r => r.opkCat === "Lainnya");
+    if (!bpoMap || (activeOpk === "Lainnya" && !hasLainnya)) activeOpk = "all";
+    for (const b of document.querySelectorAll("#opkBar button")) {
+      b.disabled = !bpoMap;
+      if (b.dataset.opk === "Lainnya") b.style.display = hasLainnya ? "" : "none";
     }
-    document.getElementById("statVip").textContent = counts.vip;
-    document.getElementById("statIpms").textContent = counts.ipms;
-    document.getElementById("statIpmsBreakdown").textContent = `BAPP ${counts.ipmsBapp} · BAP ${counts.ipmsBap}`;
-    document.getElementById("statPaid").textContent = counts.terbayar;
-    document.getElementById("statNone").textContent = counts.none;
-    for (const [id, group] of [["amtVip","vip"],["amtIpms","ipms"],["amtPaid","terbayar"],["amtNone","none"]]) {
-      const el = document.getElementById(id);
-      el.textContent = fmtRupiahShort(sums[group]);
-      el.title = fmtRupiahFull(sums[group]);
-    }
+    syncOpkButtons();
+    document.getElementById("opkBar").style.display = "";
+
+    renderSummary();
     document.getElementById("summaryBox").style.display = "";
 
-    const warnText = colWarnings.length
+    let warnText = colWarnings.length
       ? ` · ⚠ kolom ${colWarnings.join("; ")} (pakai indeks cadangan)`
       : "";
+    if (!bpoMap) warnText += " · ⚠ data OPK (LKAI) gagal dimuat";
     metaBase =
       `${filtered.length} dokumen ditemukan · Terakhir update: ${now.toLocaleString("id-ID", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "short", year: "numeric" })}${warnText}`;
     updateMeta();
@@ -622,8 +725,10 @@ function renderTable(filterText) {
   const stateBox = document.getElementById("stateBox");
   const q = (filterText || "").trim().toLowerCase();
 
-  const base = activeGroup ? currentRows.filter(r => r.status.group === activeGroup) : currentRows;
+  const byOpk = rowsForOpk();
+  const base = activeGroup ? byOpk.filter(r => r.status.group === activeGroup) : byOpk;
   const rows = !q ? base : base.filter(r =>
+    r.opk.toLowerCase().includes(q) ||
     r.prk.toLowerCase().includes(q) ||
     r.nama.toLowerCase().includes(q) ||
     r.status.label.toLowerCase().includes(q) ||
@@ -638,7 +743,7 @@ function renderTable(filterText) {
   stateBox.innerHTML = "";
   tbody.innerHTML = rows.map(r => `
     <tr>
-      <td>${escapeHtml(r.prk)}<div class="srcTag">${escapeHtml(r.src)}</div></td>
+      <td>${escapeHtml(r.prk)}<div class="srcTag">${escapeHtml(r.opk ? `${r.src} · ${r.opk}` : r.src)}</div></td>
       <td class="wrap-cell">${escapeHtml(r.nama)}</td>
       <td><span class="tag ${r.status.cls}">${escapeHtml(r.status.label)}</span></td>
       <td class="nilai">${escapeHtml(r.nilai)}</td>
@@ -648,6 +753,9 @@ function renderTable(filterText) {
 
 document.getElementById("refreshBtn").addEventListener("click", loadData);
 document.getElementById("searchBox").addEventListener("input", e => renderTable(e.target.value));
+for (const b of document.querySelectorAll("#opkBar button")) {
+  b.addEventListener("click", () => setActiveOpk(b.dataset.opk));
+}
 for (const card of document.querySelectorAll(".stat[data-group]")) {
   card.addEventListener("click", () => setActiveGroup(card.dataset.group));
   card.addEventListener("keydown", e => {
