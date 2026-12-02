@@ -173,7 +173,19 @@
     border: 1px solid var(--border);
     border-radius: 12px;
     padding: 10px 12px;
+    cursor: pointer;
+    user-select: none;
+    transition: opacity 0.15s, border-color 0.15s, box-shadow 0.15s;
   }
+  .stat:hover { border-color: var(--muted); }
+  .stat:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .summary.filtering .stat { opacity: 0.55; }
+  .summary.filtering .stat.active {
+    opacity: 1;
+    border-color: var(--accent);
+    box-shadow: inset 0 0 0 1px var(--accent);
+  }
+  .stat .amt { font-size: 0.8rem; font-weight: 600; font-variant-numeric: tabular-nums; margin: 1px 0 2px; }
   .stat .num { font-size: 1.35rem; font-weight: 700; line-height: 1.2; }
   .stat .lbl { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
   .stat .sublbl { font-size: 0.66rem; color: var(--muted); margin-top: 2px; }
@@ -218,14 +230,27 @@
   <div class="subtitle" id="subtitle">Memuat data...</div>
 
   <div class="summary" id="summaryBox" style="display:none">
-    <div class="stat vip"><div class="num" id="statVip">0</div><div class="lbl">Proses VIP</div></div>
-    <div class="stat">
+    <div class="stat vip" data-group="vip" data-label="Proses VIP" role="button" tabindex="0" aria-pressed="false">
+      <div class="num" id="statVip">0</div>
+      <div class="amt" id="amtVip">Rp 0</div>
+      <div class="lbl">Proses VIP</div>
+    </div>
+    <div class="stat" data-group="ipms" data-label="Proses IPMS" role="button" tabindex="0" aria-pressed="false">
       <div class="num" id="statIpms">0</div>
+      <div class="amt" id="amtIpms">Rp 0</div>
       <div class="lbl">Proses IPMS</div>
       <div class="sublbl" id="statIpmsBreakdown">BAPP 0 · BAP 0</div>
     </div>
-    <div class="stat done"><div class="num" id="statPaid">0</div><div class="lbl">Terbayar</div></div>
-    <div class="stat"><div class="num" id="statNone">0</div><div class="lbl">Belum Proses</div></div>
+    <div class="stat done" data-group="terbayar" data-label="Terbayar" role="button" tabindex="0" aria-pressed="false">
+      <div class="num" id="statPaid">0</div>
+      <div class="amt" id="amtPaid">Rp 0</div>
+      <div class="lbl">Terbayar</div>
+    </div>
+    <div class="stat" data-group="none" data-label="Belum Proses" role="button" tabindex="0" aria-pressed="false">
+      <div class="num" id="statNone">0</div>
+      <div class="amt" id="amtNone">Rp 0</div>
+      <div class="lbl">Belum Proses</div>
+    </div>
   </div>
 
   <div class="toolbar">
@@ -422,11 +447,71 @@ function fmtNumber(raw) {
   return s;
 }
 
+// Ubah teks nilai dari CSV ("Rp 1.250.000", "1,250,000.50", "350.000,75") jadi angka.
+function parseNilai(raw) {
+  let s = (raw || "").replace(/[^\d.,-]/g, "");
+  if (!s || !/\d/.test(s)) return 0;
+  const lastDot = s.lastIndexOf("."), lastComma = s.lastIndexOf(",");
+  let decSep = null;
+  if (lastDot !== -1 && lastComma !== -1) {
+    decSep = lastDot > lastComma ? "." : ",";
+  } else if (lastDot !== -1 || lastComma !== -1) {
+    const sep = lastDot !== -1 ? "." : ",";
+    const occurrences = s.split(sep).length - 1;
+    const after = s.length - s.lastIndexOf(sep) - 1;
+    if (occurrences === 1 && after !== 3) decSep = sep;
+  }
+  if (decSep) {
+    const thouSep = decSep === "." ? "," : ".";
+    s = s.split(thouSep).join("").replace(decSep, ".");
+  } else {
+    s = s.replace(/[.,]/g, "");
+  }
+  const n = parseFloat(s);
+  return isFinite(n) ? n : 0;
+}
+
+function fmtRupiahFull(n) {
+  return "Rp " + Math.round(n).toLocaleString("id-ID");
+}
+
+function fmtRupiahShort(n) {
+  const abs = Math.abs(n);
+  const opt = { maximumFractionDigits: 2 };
+  if (abs >= 1e12) return "Rp " + (n / 1e12).toLocaleString("id-ID", opt) + " T";
+  if (abs >= 1e9) return "Rp " + (n / 1e9).toLocaleString("id-ID", opt) + " M";
+  if (abs >= 1e6) return "Rp " + (n / 1e6).toLocaleString("id-ID", opt) + " jt";
+  return fmtRupiahFull(n);
+}
+
 function escapeHtml(s) {
   return (s || "").replace(/[&<>"']/g, c => ({ "&":"&amp;","<":"&lt;",">":"&gt;","\"":"&quot;","'":"&#39;" }[c]));
 }
 
 let currentRows = [];
+let activeGroup = null; // filter dari kartu ringkasan; null = semua
+let metaBase = "";
+
+function updateMeta() {
+  let text = metaBase;
+  if (activeGroup) {
+    const card = document.querySelector(`.stat[data-group="${activeGroup}"]`);
+    text += ` · Filter: ${card ? card.dataset.label : activeGroup} (klik lagi untuk menghapus)`;
+  }
+  document.getElementById("metaInfo").textContent = text;
+}
+
+function setActiveGroup(group) {
+  activeGroup = activeGroup === group ? null : group;
+  document.getElementById("summaryBox").classList.toggle("filtering", !!activeGroup);
+  for (const card of document.querySelectorAll(".stat[data-group]")) {
+    const on = card.dataset.group === activeGroup;
+    card.classList.toggle("active", on);
+    card.setAttribute("aria-pressed", on ? "true" : "false");
+  }
+  updateMeta();
+  renderTable(document.getElementById("searchBox").value);
+}
 
 async function loadData() {
   const btn = document.getElementById("refreshBtn");
@@ -482,7 +567,8 @@ async function loadData() {
           prk: (r[c.prk] || "").trim() || "-",
           nama: (r[c.nama] || "").trim() || "-",
           status: buildStatus(r[c.status] || "", r[c.proses] || ""),
-          nilai: fmtNumber(r[c.nilai] || "")
+          nilai: fmtNumber(r[c.nilai] || ""),
+          nilaiNum: parseNilai(r[c.nilai] || "")
         });
       }
     }
@@ -491,8 +577,10 @@ async function loadData() {
     subtitle.style.display = "none";
 
     const counts = { vip: 0, ipms: 0, terbayar: 0, none: 0, ipmsBapp: 0, ipmsBap: 0 };
+    const sums = { vip: 0, ipms: 0, terbayar: 0, none: 0 };
     for (const r of filtered) {
       if (r.status.group in counts) counts[r.status.group]++;
+      if (r.status.group in sums) sums[r.status.group] += r.nilaiNum;
       if (r.status.group === "ipms" && r.status.sub) {
         if (r.status.sub === "bapp") counts.ipmsBapp++;
         else if (r.status.sub === "bap") counts.ipmsBap++;
@@ -503,13 +591,19 @@ async function loadData() {
     document.getElementById("statIpmsBreakdown").textContent = `BAPP ${counts.ipmsBapp} · BAP ${counts.ipmsBap}`;
     document.getElementById("statPaid").textContent = counts.terbayar;
     document.getElementById("statNone").textContent = counts.none;
+    for (const [id, group] of [["amtVip","vip"],["amtIpms","ipms"],["amtPaid","terbayar"],["amtNone","none"]]) {
+      const el = document.getElementById(id);
+      el.textContent = fmtRupiahShort(sums[group]);
+      el.title = fmtRupiahFull(sums[group]);
+    }
     document.getElementById("summaryBox").style.display = "";
 
     const warnText = colWarnings.length
       ? ` · ⚠ kolom ${colWarnings.join("; ")} (pakai indeks cadangan)`
       : "";
-    document.getElementById("metaInfo").textContent =
+    metaBase =
       `${filtered.length} dokumen ditemukan · Terakhir update: ${now.toLocaleString("id-ID", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "short", year: "numeric" })}${warnText}`;
+    updateMeta();
 
     renderTable(document.getElementById("searchBox").value);
   } catch (err) {
@@ -528,7 +622,8 @@ function renderTable(filterText) {
   const stateBox = document.getElementById("stateBox");
   const q = (filterText || "").trim().toLowerCase();
 
-  const rows = !q ? currentRows : currentRows.filter(r =>
+  const base = activeGroup ? currentRows.filter(r => r.status.group === activeGroup) : currentRows;
+  const rows = !q ? base : base.filter(r =>
     r.prk.toLowerCase().includes(q) ||
     r.nama.toLowerCase().includes(q) ||
     r.status.label.toLowerCase().includes(q) ||
@@ -553,6 +648,12 @@ function renderTable(filterText) {
 
 document.getElementById("refreshBtn").addEventListener("click", loadData);
 document.getElementById("searchBox").addEventListener("input", e => renderTable(e.target.value));
+for (const card of document.querySelectorAll(".stat[data-group]")) {
+  card.addEventListener("click", () => setActiveGroup(card.dataset.group));
+  card.addEventListener("keydown", e => {
+    if (e.key === "Enter" || e.key === " ") { e.preventDefault(); setActiveGroup(card.dataset.group); }
+  });
+}
 
 loadData();
 </script>
