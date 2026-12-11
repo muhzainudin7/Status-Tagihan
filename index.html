@@ -121,6 +121,20 @@
     cursor: pointer;
   }
   button:disabled { opacity: 0.6; cursor: default; }
+  button.secondary { background: var(--card); color: var(--accent); border: 1px solid var(--accent); }
+  .warn {
+    background: #fff7e6;
+    color: #8a5300;
+    border: 1px solid #f5d49a;
+    border-radius: 8px;
+    padding: 8px 12px;
+    font-size: 0.8rem;
+    line-height: 1.5;
+    margin-bottom: 10px;
+  }
+  @media (prefers-color-scheme: dark) {
+    .warn { background: #2e2410; color: #f2c879; border-color: #5c4719; }
+  }
   .meta {
     font-size: 0.78rem;
     color: var(--muted);
@@ -274,7 +288,9 @@
   <div class="toolbar">
     <input type="search" id="searchBox" placeholder="No PRK / Nama Pekerjaan / Status ...." />
     <button id="refreshBtn">Refresh</button>
+    <button id="reportBtn" class="secondary" disabled>Create Report (PDF)</button>
   </div>
+  <div class="warn" id="warnBox" style="display:none"></div>
   <div class="meta" id="metaInfo"></div>
 
   <div class="card">
@@ -299,33 +315,37 @@
 
 <script>
 const SHEET_ID = "1YGe8t37hEcNnPdr8ChitJqfHhX0DG-Gd_p8Mc8lJgxc";
-// Kolom dicari lewat judul di baris header sheet. `cols` (indeks 0-based, A=0, B=1, ...)
-// hanya dipakai sebagai cadangan kalau judulnya tidak ketemu.
+// Kolom dicari HANYA lewat judulnya di baris header sheet, tidak pakai nomor kolom.
+// Jadi kalau ada kolom ditambah/disisipkan/dipindah, dashboard tetap membaca kolom yang benar.
+// Tiap field boleh punya beberapa judul alternatif (dicoba berurutan). Cocok kalau judul
+// di sheet sama persis, atau diawali judul tsb + tambahan, mis. "Eq. IDR (Inc PPN)" cocok
+// dengan "Eq. IDR" — tapi "Nilai Tagihan (Eq. IDR)" tidak (tidak diawali "Eq. IDR").
+// `required`: tanpa kolom ini data tidak bisa difilter, jadi sheet dianggap gagal dimuat.
 const SOURCES = [
   {
     name: "Pusat", gid: "611486759",
     headers: {
       tahun: ["Tahun"], prk: ["Nomor PRK"], nama: ["Nama Pekerjaan"],
-      bulan: ["Bulan Usulan"], status: ["Status Dokumen"],
+      bulan: ["Bulan Usulan", "Usulan Bulan"], status: ["Status Dokumen"],
       proses: ["Proses VIP / IPMS"], nilai: ["Eq. IDR"]
     },
-    cols: { tahun: 1, prk: 2, nama: 7, bulan: 22, status: 23, proses: 24, nilai: 47 }
+    required: ["tahun", "prk", "bulan"]
   },
   {
     name: "Unit", gid: "25189397",
     headers: {
       tahun: ["Tahun"], prk: ["Nomor PRK"], nama: ["Nama Pekerjaan"],
-      bulan: ["Usulan Bulan"], status: ["Status Dokumen"],
+      bulan: ["Usulan Bulan", "Bulan Usulan"], status: ["Status Dokumen"],
       proses: ["Proses VIP / IPMS"], nilai: ["Nilai Tagihan IDR"]
     },
-    cols: { tahun: 1, prk: 2, nama: 6, bulan: 35, status: 21, proses: 22, nilai: 16 }
+    required: ["tahun", "prk", "bulan"]
   }
 ];
-// Sheet LKAI: penentu BPO (OPK 1 / OPK 2 / ...) per nomor PRK. Kolom A = BPO, kolom E = No PRK.
+// Sheet LKAI: penentu BPO (OPK 1 / OPK 2 / ...) per nomor PRK (kolom "BPO" dan "No PRK").
 const LKAI = {
   name: "LKAI", sheetId: "1cZzH3M6-VN1l3iKxuRtL-PHlKbYdCOiFNqGCPgBYP2w", gid: "1855677707",
   headers: { bpo: ["BPO"], prk: ["No PRK"] },
-  cols: { bpo: 0, prk: 4 }
+  required: ["bpo", "prk"]
 };
 function csvUrl(gid, sheetId = SHEET_ID) {
   return `https://docs.google.com/spreadsheets/d/${sheetId}/export?format=csv&gid=${gid}&_=${Date.now()}`;
@@ -348,7 +368,8 @@ function buildBpoMap(text) {
   const rows = parseCSV(text);
   const headerIdx = rows.findIndex(r => r.some(cell => normalizeHeader(cell) === "no prk"));
   if (headerIdx === -1) throw new Error("Header sheet LKAI tidak ditemukan");
-  const { cols } = resolveCols(rows[headerIdx], LKAI);
+  const { cols, missing } = resolveCols(rows[headerIdx], LKAI);
+  if (missing.length) throw new Error(`kolom ${missing.map(f => FIELD_LABEL[f]).join(", ")} tidak ditemukan di LKAI`);
   const map = new Map();
   for (let i = headerIdx + 1; i < rows.length; i++) {
     const r = rows[i];
@@ -386,29 +407,39 @@ function normalizeHeader(raw) {
   return (raw || "").replace(/\s+/g, " ").trim().toLowerCase();
 }
 
-// Cari indeks tiap kolom dari judulnya di baris header. Cocokkan persis (bukan
-// substring) karena ada judul yang mirip: "Bulan Bayar" vs "Bulan Usulan",
-// "Nilai Tagihan (Eq. IDR)" vs "Eq. IDR".
+// Cari indeks tiap kolom dari judulnya di baris header.
+// Urutan: (1) judul sama persis; (2) judul diawali kandidat lalu spasi/tanda baca,
+// mis. "Eq. IDR (Inc PPN)" untuk kandidat "Eq. IDR". Sengaja bukan "mengandung",
+// karena ada judul mirip: "Bulan Bayar" vs "Bulan Usulan", "Nilai Tagihan (Eq. IDR)" vs "Eq. IDR".
+// Field yang tidak ketemu bernilai -1 dan namanya masuk `missing` (tidak menebak nomor kolom).
 function resolveCols(headerRow, src) {
-  const byTitle = new Map();
-  for (let i = 0; i < headerRow.length; i++) {
-    const key = normalizeHeader(headerRow[i]);
-    if (key && !byTitle.has(key)) byTitle.set(key, i);
-  }
-
+  const titles = headerRow.map(normalizeHeader);
   const cols = {};
-  const fellBack = [];
-  for (const field of Object.keys(src.cols)) {
-    const candidates = (src.headers && src.headers[field]) || [];
-    let idx;
-    for (const title of candidates) {
-      const found = byTitle.get(normalizeHeader(title));
-      if (found !== undefined) { idx = found; break; }
+  const missing = [];
+  for (const field of Object.keys(src.headers)) {
+    let idx = -1;
+    for (const cand of src.headers[field].map(normalizeHeader)) {
+      idx = titles.indexOf(cand);
+      if (idx === -1) {
+        idx = titles.findIndex(t => t.startsWith(cand) && /^[^a-z0-9]/.test(t.slice(cand.length)));
+      }
+      if (idx !== -1) break;
     }
-    if (idx === undefined) { idx = src.cols[field]; fellBack.push(field); }
     cols[field] = idx;
+    if (idx === -1) missing.push(field);
   }
-  return { cols, fellBack };
+  return { cols, missing };
+}
+
+const FIELD_LABEL = {
+  tahun: "Tahun", prk: "Nomor PRK", nama: "Nama Pekerjaan", bulan: "Bulan Usulan",
+  status: "Status Dokumen", proses: "Proses VIP / IPMS", nilai: "Nilai (Eq. IDR)",
+  bpo: "BPO"
+};
+
+// Ambil isi sel; kolom yang tidak ketemu (indeks -1) dianggap kosong.
+function cell(row, idx) {
+  return idx >= 0 ? (row[idx] || "") : "";
 }
 
 // --- Minimal RFC4180-ish CSV parser (handles quoted fields, embedded commas/newlines) ---
@@ -627,10 +658,11 @@ async function loadData() {
     const monthNow = MONTH_CANON[now.getMonth()];
 
     // LKAI dimuat terpisah: kalau gagal, data utama tetap tampil tanpa filter OPK.
+    let lkaiError = "";
     const lkaiPromise = fetch(csvUrl(LKAI.gid, LKAI.sheetId), { cache: "no-store" })
       .then(res => { if (!res.ok) throw new Error(`HTTP ${res.status}`); return res.text(); })
       .then(buildBpoMap)
-      .catch(err => { console.warn("Gagal memuat LKAI:", err); return null; });
+      .catch(err => { console.warn("Gagal memuat LKAI:", err); lkaiError = err.message; return null; });
 
     const texts = await Promise.all(SOURCES.map(async (src) => {
       const res = await fetch(csvUrl(src.gid), { cache: "no-store" });
@@ -640,47 +672,60 @@ async function loadData() {
     const bpoMap = await lkaiPromise;
 
     const filtered = [];
-    const colWarnings = [];
+    const warnings = [];
     for (let s = 0; s < SOURCES.length; s++) {
       const src = SOURCES[s];
       const rows = parseCSV(texts[s]);
 
-      let headerIdx = -1;
-      for (let i = 0; i < rows.length; i++) {
-        if (rows[i].some(cell => normalizeHeader(cell) === "nomor prk")) {
-          headerIdx = i;
-          break;
-        }
-      }
-      if (headerIdx === -1) throw new Error(`Header sheet ${src.name} tidak ditemukan (struktur mungkin berubah)`);
+      // Baris header = baris pertama yang punya kolom berjudul seperti Nomor PRK.
+      const prkTitles = src.headers.prk.map(normalizeHeader);
+      const headerIdx = rows.findIndex(r => r.some(cell => prkTitles.includes(normalizeHeader(cell))));
+      if (headerIdx === -1) throw new Error(`Baris judul sheet ${src.name} tidak ditemukan (kolom "${src.headers.prk[0]}" hilang atau diganti nama)`);
 
-      const resolved = resolveCols(rows[headerIdx], src);
-      const c = resolved.cols;
-      if (resolved.fellBack.length) {
-        console.warn(`Sheet ${src.name}: judul kolom tidak ditemukan untuk ${resolved.fellBack.join(", ")} — pakai indeks cadangan.`);
-        colWarnings.push(`${src.name}: ${resolved.fellBack.join(", ")}`);
+      const header = rows[headerIdx];
+      const { cols: c, missing } = resolveCols(header, src);
+      const missingReq = missing.filter(f => src.required.includes(f));
+      if (missingReq.length) {
+        throw new Error(`Kolom ${missingReq.map(f => `"${FIELD_LABEL[f]}"`).join(", ")} tidak ditemukan di sheet ${src.name} (judul kolom mungkin diganti)`);
+      }
+      if (missing.length) {
+        console.warn(`Sheet ${src.name}: kolom tidak ditemukan:`, missing);
+        warnings.push(`Sheet ${src.name}: kolom ${missing.map(f => `"${FIELD_LABEL[f]}"`).join(", ")} tidak ditemukan — isinya dikosongkan. Cek judul kolom di sheet.`);
       }
 
+      const nilaiSamples = [];
       for (let i = headerIdx + 1; i < rows.length; i++) {
         const r = rows[i];
-        if (!r || r.length <= c.bulan) continue;
-        const tahun = (r[c.tahun] || "").trim();
-        const bulanUsulan = normalizeMonth((r[c.bulan] || "").trim());
+        if (!r) continue;
+        const tahun = cell(r, c.tahun).trim();
+        const bulanUsulan = normalizeMonth(cell(r, c.bulan).trim());
         if (tahun !== yearNow) continue;
         if (bulanUsulan !== monthNow) continue;
 
-        const prk = (r[c.prk] || "").trim();
+        const prk = cell(r, c.prk).trim();
         const bpo = bpoMap ? (bpoMap.get(prkKey(prk)) || "Tidak terdaftar") : "";
+        const nilaiNum = parseNilai(cell(r, c.nilai));
+        if (nilaiNum) nilaiSamples.push(nilaiNum);
         filtered.push({
           src: src.name,
           opk: bpo,
           opkCat: bpoMap ? opkCategory(bpo) : "",
           prk: prk || "-",
-          nama: (r[c.nama] || "").trim() || "-",
-          status: buildStatus(r[c.status] || "", r[c.proses] || ""),
-          nilai: fmtNumber(r[c.nilai] || ""),
-          nilaiNum: parseNilai(r[c.nilai] || "")
+          nama: cell(r, c.nama).trim() || "-",
+          status: buildStatus(cell(r, c.status), cell(r, c.proses)),
+          nilai: fmtNumber(cell(r, c.nilai)),
+          nilaiNum
         });
+      }
+
+      // Pengaman: nilai tagihan wajarnya jutaan rupiah ke atas. Kalau median-nya kecil,
+      // kemungkinan kolom yang terbaca salah (mis. kolom kurs).
+      if (nilaiSamples.length >= 3) {
+        const sorted = nilaiSamples.slice().sort((a, b) => a - b);
+        const median = sorted[Math.floor(sorted.length / 2)];
+        if (median < 100000) {
+          warnings.push(`Sheet ${src.name}: isi kolom nilai ("${header[c.nilai].trim()}") tidak tampak seperti nominal tagihan. Cek judul kolom di sheet.`);
+        }
       }
     }
 
@@ -700,18 +745,23 @@ async function loadData() {
     renderSummary();
     document.getElementById("summaryBox").style.display = "";
 
-    let warnText = colWarnings.length
-      ? ` · ⚠ kolom ${colWarnings.join("; ")} (pakai indeks cadangan)`
-      : "";
-    if (!bpoMap) warnText += " · ⚠ data OPK (LKAI) gagal dimuat";
+    if (!bpoMap) warnings.push(`Data OPK (sheet LKAI) gagal dimuat${lkaiError ? ` (${lkaiError})` : ""} — filter OPK dinonaktifkan.`);
+    showWarnings(warnings);
+    lastUpdate = now;
     metaBase =
-      `${filtered.length} dokumen ditemukan · Terakhir update: ${now.toLocaleString("id-ID", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "short", year: "numeric" })}${warnText}`;
+      `${filtered.length} dokumen ditemukan · Terakhir update: ${fmtDateTime(now)}`;
     updateMeta();
 
     renderTable(document.getElementById("searchBox").value);
+    document.getElementById("reportBtn").disabled = false;
   } catch (err) {
     document.getElementById("tbody").innerHTML = "";
     stateBox.innerHTML = `<div class="error">Gagal memuat data: ${escapeHtml(err.message)}. Coba klik Refresh lagi.</div>`;
+    showWarnings([]);
+    currentRows = [];
+    document.getElementById("summaryBox").style.display = "none";
+    document.getElementById("opkBar").style.display = "none";
+    document.getElementById("reportBtn").disabled = true;
     subtitle.style.display = "";
     subtitle.textContent = "Gagal memuat data";
   } finally {
@@ -720,20 +770,24 @@ async function loadData() {
   }
 }
 
-function renderTable(filterText) {
-  const tbody = document.getElementById("tbody");
-  const stateBox = document.getElementById("stateBox");
+// Baris yang sedang tampil: filter OPK + kartu status + kotak pencarian.
+function visibleRows(filterText = document.getElementById("searchBox").value) {
   const q = (filterText || "").trim().toLowerCase();
-
   const byOpk = rowsForOpk();
   const base = activeGroup ? byOpk.filter(r => r.status.group === activeGroup) : byOpk;
-  const rows = !q ? base : base.filter(r =>
+  return !q ? base : base.filter(r =>
     r.opk.toLowerCase().includes(q) ||
     r.prk.toLowerCase().includes(q) ||
     r.nama.toLowerCase().includes(q) ||
     r.status.label.toLowerCase().includes(q) ||
     r.src.toLowerCase().includes(q)
   );
+}
+
+function renderTable(filterText) {
+  const tbody = document.getElementById("tbody");
+  const stateBox = document.getElementById("stateBox");
+  const rows = visibleRows(filterText);
 
   if (rows.length === 0) {
     tbody.innerHTML = "";
@@ -751,6 +805,185 @@ function renderTable(filterText) {
   `).join("");
 }
 
+function showWarnings(list) {
+  const box = document.getElementById("warnBox");
+  box.innerHTML = list.map(w => `<div>⚠ ${escapeHtml(w)}</div>`).join("");
+  box.style.display = list.length ? "" : "none";
+}
+
+function fmtDateTime(d) {
+  return d.toLocaleString("id-ID", { hour: "2-digit", minute: "2-digit", day: "2-digit", month: "short", year: "numeric" });
+}
+
+// ---------------- Report PDF ----------------
+// Library jsPDF dimuat hanya saat tombol diklik, supaya halaman tetap ringan.
+const PDF_LIBS = [
+  "https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js",
+  "https://cdnjs.cloudflare.com/ajax/libs/jspdf-autotable/3.8.2/jspdf.plugin.autotable.min.js"
+];
+const MONTH_FULL = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
+const PDF_STATUS_COLOR = { // sama dengan warna tag versi terang
+  s1: [[253,234,234],[159,58,58]], s2: [[253,240,227],[150,85,28]], s3: [[253,246,221],[133,105,26]],
+  s4: [[240,247,224],[90,116,34]], s5: [[231,246,236],[46,107,71]], other: [[243,244,246],[55,65,81]]
+};
+let pdfLibsPromise = null;
+let lastUpdate = null;
+
+function loadScript(src) {
+  return new Promise((resolve, reject) => {
+    const s = document.createElement("script");
+    s.src = src;
+    s.onload = resolve;
+    s.onerror = () => reject(new Error("gagal memuat " + src.split("/").pop()));
+    document.head.appendChild(s);
+  });
+}
+function loadPdfLibs() {
+  if (!pdfLibsPromise) {
+    pdfLibsPromise = PDF_LIBS.reduce((p, src) => p.then(() => loadScript(src)), Promise.resolve())
+      .catch(err => { pdfLibsPromise = null; throw err; });
+  }
+  return pdfLibsPromise;
+}
+
+// Logo dari halaman -> data URL PNG untuk disisipkan di PDF (dilewati kalau gagal).
+function logoDataUrl() {
+  const img = document.querySelector(".banner img");
+  try {
+    if (!img || !img.complete || !img.naturalWidth) return null;
+    const c = document.createElement("canvas");
+    c.width = img.naturalWidth; c.height = img.naturalHeight;
+    c.getContext("2d").drawImage(img, 0, 0);
+    return { url: c.toDataURL("image/png"), ratio: img.naturalWidth / img.naturalHeight };
+  } catch (e) { return null; }
+}
+
+function fmtRp(n) {
+  return Math.round(n).toLocaleString("id-ID");
+}
+
+function activeFilterText() {
+  const parts = [];
+  parts.push(activeOpk === "all" ? "Semua BPO" : activeOpk);
+  if (activeGroup) {
+    const card = document.querySelector(`.stat[data-group="${activeGroup}"]`);
+    parts.push(card ? card.dataset.label : activeGroup);
+  }
+  const q = document.getElementById("searchBox").value.trim();
+  if (q) parts.push(`pencarian "${q}"`);
+  return parts.join(" · ");
+}
+
+async function createReport() {
+  const btn = document.getElementById("reportBtn");
+  const rows = visibleRows();
+  if (!rows.length) { alert("Tidak ada dokumen untuk dibuatkan report (cek filter)."); return; }
+  btn.disabled = true;
+  btn.innerHTML = '<span class="spinner"></span>Membuat PDF...';
+  try {
+    await loadPdfLibs();
+    const { jsPDF } = window.jspdf;
+    const doc = new jsPDF({ orientation: "landscape", unit: "mm", format: "a4" });
+    const pageW = doc.internal.pageSize.getWidth();
+    const pageH = doc.internal.pageSize.getHeight();
+    const M = 12;
+    const when = lastUpdate || new Date();
+    const periode = `${MONTH_FULL[when.getMonth()]} ${when.getFullYear()}`;
+
+    // Kop
+    let x = M;
+    const logo = logoDataUrl();
+    if (logo) { const h = 14; doc.addImage(logo.url, "PNG", M, M, h * logo.ratio, h); x = M + h * logo.ratio + 4; }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(15); doc.setTextColor(30, 41, 59);
+    doc.text("Laporan Status Tagihan OPK", x, M + 5);
+    doc.setFont("helvetica", "normal"); doc.setFontSize(9.5); doc.setTextColor(71, 85, 105);
+    doc.text(`Periode usulan: ${periode}   |   Filter: ${activeFilterText()}`, x, M + 10.5);
+    doc.text(`Data per: ${fmtDateTime(when)}   |   Dicetak: ${fmtDateTime(new Date())}`, x, M + 15);
+    doc.setDrawColor(203, 213, 225); doc.line(M, M + 19, pageW - M, M + 19);
+
+    // Ringkasan per kategori status; kalau filter BPO = Semua, dirinci per OPK.
+    const GROUPS = [["vip","Proses VIP"],["ipms","Proses IPMS"],["terbayar","Terbayar"],["none","Belum Proses"],["other","Lainnya"]];
+    const opkCols = (activeOpk === "all" && rows.some(r => r.opkCat))
+      ? ["OPK 1","OPK 2","Lainnya"].filter(o => rows.some(r => r.opkCat === o)) : [];
+    const agg = (list) => [list.length, list.reduce((s, r) => s + r.nilaiNum, 0)];
+    const sumHead = ["Kategori", ...opkCols.flatMap(o => [`${o}\nDok`, `${o}\nNilai (Rp)`]), "Total\nDok", "Total\nNilai (Rp)"];
+    const sumBody = [];
+    for (const [g, label] of [...GROUPS, ["__all", "TOTAL"]]) {
+      const inG = g === "__all" ? rows : rows.filter(r => r.status.group === g);
+      if (!inG.length && g !== "__all") continue;
+      let lbl = label;
+      if (g === "ipms") {
+        const bapp = inG.filter(r => r.status.sub === "bapp").length, bap = inG.filter(r => r.status.sub === "bap").length;
+        lbl += `  (BAPP ${bapp} · BAP ${bap})`;
+      }
+      const line = [lbl];
+      for (const o of opkCols) { const [n, v] = agg(inG.filter(r => r.opkCat === o)); line.push(n, fmtRp(v)); }
+      const [n, v] = agg(inG); line.push(n, fmtRp(v));
+      sumBody.push(line);
+    }
+    doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.setTextColor(30, 41, 59);
+    doc.text("Ringkasan", M, M + 26);
+    doc.autoTable({
+      startY: M + 28, margin: { left: M, right: M },
+      head: [sumHead], body: sumBody,
+      theme: "grid",
+      styles: { fontSize: 8.5, cellPadding: 1.8, lineColor: [226, 232, 240] },
+      headStyles: { fillColor: [37, 99, 235], textColor: 255, halign: "center", valign: "middle" },
+      columnStyles: Object.fromEntries(sumHead.map((h, i) => [i, i === 0 ? { halign: "left", cellWidth: 62 } : { halign: "right" }])),
+      didParseCell: d => { if (d.section === "body" && d.row.index === sumBody.length - 1) { d.cell.styles.fontStyle = "bold"; d.cell.styles.fillColor = [241, 245, 249]; } }
+    });
+
+    // Rincian dokumen
+    let y = doc.lastAutoTable.finalY + 8;
+    if (y > pageH - 35) { doc.addPage(); y = M + 4; } // jangan biarkan judul sendirian di bawah halaman
+    doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.setTextColor(30, 41, 59);
+    doc.text(`Rincian Dokumen (${rows.length})`, M, y);
+    const total = rows.reduce((s, r) => s + r.nilaiNum, 0);
+    doc.autoTable({
+      startY: y + 2, margin: { left: M, right: M, bottom: 14 },
+      head: [["No", "Nomor PRK", "Sumber", "BPO", "Nama Pekerjaan", "Status", "Nilai (Rp)"]],
+      body: rows.map((r, i) => [i + 1, r.prk, r.src, r.opk || "-", r.nama, r.status.label, r.nilaiNum ? fmtRp(r.nilaiNum) : "-"]),
+      foot: [["", "", "", "", "", "TOTAL", fmtRp(total)]],
+      theme: "grid",
+      showFoot: "lastPage",
+      styles: { fontSize: 8, cellPadding: 1.6, valign: "middle", lineColor: [226, 232, 240], overflow: "linebreak" },
+      headStyles: { fillColor: [37, 99, 235], textColor: 255 },
+      footStyles: { fillColor: [241, 245, 249], textColor: [30, 41, 59], fontStyle: "bold", halign: "right" },
+      columnStyles: {
+        0: { cellWidth: 9, halign: "right" }, 1: { cellWidth: 32 }, 2: { cellWidth: 15 }, 3: { cellWidth: 18 },
+        4: { cellWidth: "auto" }, 5: { cellWidth: 52 }, 6: { cellWidth: 32, halign: "right" }
+      },
+      didParseCell: d => {
+        if (d.section === "head" && d.column.index === 6) d.cell.styles.halign = "right";
+        if (d.section === "body" && d.column.index === 5) {
+          const col = PDF_STATUS_COLOR[rows[d.row.index].status.cls] || PDF_STATUS_COLOR.other;
+          d.cell.styles.fillColor = col[0]; d.cell.styles.textColor = col[1]; d.cell.styles.fontStyle = "bold";
+        }
+      }
+    });
+
+    // Footer tiap halaman
+    const pages = doc.getNumberOfPages();
+    for (let p = 1; p <= pages; p++) {
+      doc.setPage(p);
+      doc.setFont("helvetica", "normal"); doc.setFontSize(7.5); doc.setTextColor(107, 114, 128);
+      doc.text('Sumber: Google Sheets "Monitoring Status Tagihan OPK" & LKAI · Dashboard Sub-Bidang Administrasi Teknik', M, pageH - 6);
+      doc.text(`Halaman ${p} / ${pages}`, pageW - M, pageH - 6, { align: "right" });
+    }
+
+    const tag = activeOpk === "all" ? "" : "-" + activeOpk.replace(/\s+/g, "");
+    const ym = `${when.getFullYear()}-${String(when.getMonth() + 1).padStart(2, "0")}`;
+    doc.save(`Laporan-Status-Tagihan-OPK-${ym}${tag}.pdf`);
+  } catch (err) {
+    console.error(err);
+    alert("Gagal membuat PDF: " + err.message + ". Cek koneksi internet lalu coba lagi.");
+  } finally {
+    btn.disabled = false;
+    btn.textContent = "Create Report (PDF)";
+  }
+}
+
+document.getElementById("reportBtn").addEventListener("click", createReport);
 document.getElementById("refreshBtn").addEventListener("click", loadData);
 document.getElementById("searchBox").addEventListener("input", e => renderTable(e.target.value));
 for (const b of document.querySelectorAll("#opkBar button")) {
