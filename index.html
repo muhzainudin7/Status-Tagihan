@@ -266,7 +266,7 @@
       <div class="num" id="statVip">0</div>
       <div class="amt" id="amtVip">Rp 0</div>
       <div class="lbl">Proses VIP</div>
-      <div class="sublbl" id="statVipSptjp" title="Dokumen VIP yang approver PLN-nya belum selesai">Belum SPTJP 0 · Rp 0</div>
+      <div class="sublbl" id="statVipSptjp" title="Belum SPTJP: IPMS + VIP yang approver PLN-nya belum selesai">Belum SPTJP 0 · Rp 0</div>
     </div>
     <div class="stat" data-group="ipms" data-label="Proses IPMS" role="button" tabindex="0" aria-pressed="false">
       <div class="num" id="statIpms">0</div>
@@ -506,6 +506,13 @@ function sptjpTerbit(prosesRaw) {
   return !/\bpic\b|\bamn\b|maker|checker|tax admin|vendor|approver/.test(x);
 }
 
+// Dokumen yang SPTJP-nya belum terbit: semua yang belum sampai VIP (Belum Proses, IPMS
+// BAPP/BAP — tahapnya sebelum VIP), plus VIP yang belum lewat approver.
+function belumSptjp(r) {
+  const g = r.status.group;
+  return g === "none" || g === "ipms" || (g === "vip" && !r.status.sptjp);
+}
+
 // Stage colors: s1 (Belum Proses, kemerahan) -> s2 (BAPP) -> s3 (BAP) -> s4 (VIP) -> s5 (Terbayar, hijau)
 function buildStatus(statusRaw, prosesRaw) {
   const w = (statusRaw || "").trim();
@@ -606,12 +613,13 @@ function updateMeta() {
 
 // Hitung ulang jumlah dokumen & nilai di kartu, sesuai filter OPK yang aktif.
 function renderSummary() {
-  const counts = { vip: 0, ipms: 0, terbayar: 0, none: 0, ipmsBapp: 0, ipmsBap: 0, vipNoSptjp: 0 };
-  const sums = { vip: 0, ipms: 0, terbayar: 0, none: 0, vipNoSptjp: 0 };
+  const counts = { vip: 0, ipms: 0, terbayar: 0, none: 0, ipmsBapp: 0, ipmsBap: 0, noSptjp: 0 };
+  const sums = { vip: 0, ipms: 0, terbayar: 0, none: 0, noSptjp: 0 };
+  const noSptjpParts = { vip: 0, ipms: 0, none: 0 };
   for (const r of rowsForOpk()) {
     if (r.status.group in counts) counts[r.status.group]++;
     if (r.status.group in sums) sums[r.status.group] += r.nilaiNum;
-    if (r.status.group === "vip" && !r.status.sptjp) { counts.vipNoSptjp++; sums.vipNoSptjp += r.nilaiNum; }
+    if (belumSptjp(r)) { counts.noSptjp++; sums.noSptjp += r.nilaiNum; noSptjpParts[r.status.group]++; }
     if (r.status.group === "ipms" && r.status.sub) {
       if (r.status.sub === "bapp") counts.ipmsBapp++;
       else if (r.status.sub === "bap") counts.ipmsBap++;
@@ -621,8 +629,10 @@ function renderSummary() {
   document.getElementById("statIpms").textContent = counts.ipms;
   document.getElementById("statIpmsBreakdown").textContent = `BAPP ${counts.ipmsBapp} · BAP ${counts.ipmsBap}`;
   const sptjpEl = document.getElementById("statVipSptjp");
-  sptjpEl.textContent = `Belum SPTJP ${counts.vipNoSptjp} · ${fmtRupiahShort(sums.vipNoSptjp)}`;
-  sptjpEl.title = `Dokumen VIP yang approver PLN-nya belum selesai: ${fmtRupiahFull(sums.vipNoSptjp)}`;
+  sptjpEl.textContent = `Belum SPTJP ${counts.noSptjp} · ${fmtRupiahShort(sums.noSptjp)}`;
+  sptjpEl.title = `Belum SPTJP (approver PLN belum selesai): ${fmtRupiahFull(sums.noSptjp)}\n` +
+    `VIP sebelum approver ${noSptjpParts.vip} · IPMS ${noSptjpParts.ipms}` +
+    (noSptjpParts.none ? ` · Belum Proses ${noSptjpParts.none}` : "");
   document.getElementById("statPaid").textContent = counts.terbayar;
   document.getElementById("statNone").textContent = counts.none;
   for (const [id, group] of [["amtVip","vip"],["amtIpms","ipms"],["amtPaid","terbayar"],["amtNone","none"]]) {
@@ -924,7 +934,8 @@ async function createReport() {
     const agg = (list) => [list.length, list.reduce((s, r) => s + r.nilaiNum, 0)];
     const sumHead = ["Kategori", ...opkCols.flatMap(o => [`${o}\nDok`, `${o}\nNilai (Rp)`]), "Total\nDok", "Total\nNilai (Rp)"];
     const sumBody = [];
-    const subRows = new Set(); // baris rincian (bukan kategori), tidak ikut dijumlah ke TOTAL
+    const subRows = new Set(); // baris informasi (bukan kategori), tidak ikut dijumlah ke TOTAL
+    let totalIdx = -1;
     for (const [g, label] of [...GROUPS, ["__all", "TOTAL"]]) {
       const inG = g === "__all" ? rows : rows.filter(r => r.status.group === g);
       if (!inG.length && g !== "__all") continue;
@@ -936,15 +947,17 @@ async function createReport() {
       const line = [lbl];
       for (const o of opkCols) { const [n, v] = agg(inG.filter(r => r.opkCat === o)); line.push(n, fmtRp(v)); }
       const [n, v] = agg(inG); line.push(n, fmtRp(v));
+      if (g === "__all") totalIdx = sumBody.length;
       sumBody.push(line);
-      if (g === "vip") {
-        const noSptjp = inG.filter(r => !r.status.sptjp);
-        const sub = ["   - Belum SPTJP"];
-        for (const o of opkCols) { const [n2, v2] = agg(noSptjp.filter(r => r.opkCat === o)); sub.push(n2, fmtRp(v2)); }
-        const [n2, v2] = agg(noSptjp); sub.push(n2, fmtRp(v2));
-        subRows.add(sumBody.length);
-        sumBody.push(sub);
-      }
+    }
+    // Baris informasi di bawah TOTAL (bagian dari TOTAL, bukan tambahan).
+    const noSptjp = rows.filter(belumSptjp);
+    if (noSptjp.length) {
+      const sub = ["Belum SPTJP (IPMS + VIP sblm approver)"];
+      for (const o of opkCols) { const [n2, v2] = agg(noSptjp.filter(r => r.opkCat === o)); sub.push(n2, fmtRp(v2)); }
+      const [n2, v2] = agg(noSptjp); sub.push(n2, fmtRp(v2));
+      subRows.add(sumBody.length);
+      sumBody.push(sub);
     }
     doc.setFont("helvetica", "bold"); doc.setFontSize(10.5); doc.setTextColor(30, 41, 59);
     doc.text("Ringkasan", M, M + 26);
@@ -957,7 +970,7 @@ async function createReport() {
       columnStyles: Object.fromEntries(sumHead.map((h, i) => [i, i === 0 ? { halign: "left", cellWidth: 62 } : { halign: "right" }])),
       didParseCell: d => {
         if (d.section !== "body") return;
-        if (d.row.index === sumBody.length - 1) { d.cell.styles.fontStyle = "bold"; d.cell.styles.fillColor = [241, 245, 249]; }
+        if (d.row.index === totalIdx) { d.cell.styles.fontStyle = "bold"; d.cell.styles.fillColor = [241, 245, 249]; }
         else if (subRows.has(d.row.index)) { d.cell.styles.fontStyle = "italic"; d.cell.styles.textColor = [90, 116, 34]; d.cell.styles.fontSize = 8; }
       }
     });
