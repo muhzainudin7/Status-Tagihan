@@ -4,17 +4,22 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Status Tagihan OPK</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
 <style>
   :root {
     color-scheme: light dark;
-    --bg: #f7f7f8;
+    --bg: #f4f6f9;
     --card: #ffffff;
-    --text: #1a1a1a;
-    --muted: #6b7280;
-    --border: #e5e7eb;
-    --accent: #2563eb;
+    --text: #1e293b;
+    --muted: #64748b;
+    --border: #e2e8f0;
+    --accent: #1463d8;          /* biru PLN */
+    --accent-hover: #0f52b8;
     --accent-text: #ffffff;
-    --row-hover: #f1f5f9;
+    --row-hover: #f5f8fc;
+    --th-bg: #f1f5f9;
     --tag-bg: #eef2ff;
     --tag-text: #3730a3;
     --tag-done-bg: #ecfdf5;
@@ -26,6 +31,11 @@
     --s3-bg: #fdf6dd; --s3-text: #85691a;
     --s4-bg: #f0f7e0; --s4-text: #5a7422;
     --s5-bg: #e7f6ec; --s5-text: #2e6b47;
+    /* aksen kartu KPI */
+    --c-vip: #1463d8;  --c-vip-soft: #e6effc;
+    --c-ipms: #ea7a0c; --c-ipms-soft: #fdf0e1;
+    --c-paid: #16a34a; --c-paid-soft: #e3f5ea;
+    --c-none: #64748b; --c-none-soft: #eceff4;
   }
   @media (prefers-color-scheme: dark) {
     :root {
@@ -35,8 +45,10 @@
       --muted: #9ca3af;
       --border: #2a2e37;
       --accent: #3b82f6;
+      --accent-hover: #2f6fdc;
       --accent-text: #ffffff;
       --row-hover: #1e222b;
+      --th-bg: #1c212b;
       --tag-bg: #1e2440;
       --tag-text: #a5b4fc;
       --tag-done-bg: #0f2e22;
@@ -48,17 +60,24 @@
       --s3-bg: #322c18; --s3-text: #d3bb66;
       --s4-bg: #27301b; --s4-text: #b1c877;
       --s5-bg: #1a2f23; --s5-text: #7fc99e;
+      --c-vip: #60a5fa;  --c-vip-soft: #1b2a44;
+      --c-ipms: #fb923c; --c-ipms-soft: #3a2616;
+      --c-paid: #4ade80; --c-paid-soft: #16301f;
+      --c-none: #94a3b8; --c-none-soft: #252a33;
     }
   }
   * { box-sizing: border-box; }
   body {
     margin: 0;
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    font-family: "Inter", "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
     background: var(--bg);
     color: var(--text);
-    padding: 16px;
+    padding: 12px;
+    -webkit-font-smoothing: antialiased;
   }
-  .wrap { max-width: 1000px; margin: 0 auto; }
+  .wrap { max-width: 1440px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
+
+  /* ---------- Header PLN (identitas dipertahankan) ---------- */
   .banner {
     display: flex;
     align-items: center;
@@ -66,11 +85,10 @@
     background: url("background-PLN.jpg") center / cover no-repeat;
     border: 1px solid var(--border);
     border-radius: 12px;
-    padding: 18px 20px;
-    margin-bottom: 14px;
+    padding: 14px 18px;
   }
   .banner img {
-    height: 52px;
+    height: 54px;
     width: auto;
     flex-shrink: 0;
     background: #ffffff;
@@ -79,49 +97,143 @@
     box-shadow: 0 1px 4px rgba(0,0,0,0.12);
   }
   h1 {
-    font-size: 1.25rem;
+    font-size: 1.4rem;
+    font-weight: 700;
     margin: 0;
     color: #1e293b;
     text-shadow: 0 1px 2px rgba(255,255,255,0.6);
   }
   .banner .tagline {
-    font-size: 0.8rem;
-    color: #475569;
+    font-size: 0.88rem;
+    color: #334155;
     margin-top: 2px;
     text-shadow: 0 1px 2px rgba(255,255,255,0.6);
   }
-  .subtitle {
-    color: var(--muted);
-    font-size: 0.85rem;
-    margin-bottom: 16px;
-  }
-  .toolbar {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 8px;
-    align-items: center;
-    margin-bottom: 12px;
-  }
-  input[type="search"] {
-    flex: 1 1 200px;
-    padding: 8px 10px;
-    border: 1px solid var(--border);
-    border-radius: 8px;
-    background: var(--card);
-    color: var(--text);
-    font-size: 0.9rem;
-  }
+  .subtitle { color: var(--muted); font-size: 0.85rem; }
+
+  /* ---------- Tombol umum ---------- */
   button {
+    font-family: inherit;
     padding: 8px 14px;
-    border: none;
+    border: 1px solid transparent;
     border-radius: 8px;
     background: var(--accent);
     color: var(--accent-text);
     font-size: 0.9rem;
+    font-weight: 600;
     cursor: pointer;
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    transition: background 0.15s, border-color 0.15s, color 0.15s;
   }
+  button:hover:not(:disabled) { background: var(--accent-hover); }
   button:disabled { opacity: 0.6; cursor: default; }
-  button.secondary { background: var(--card); color: var(--accent); border: 1px solid var(--accent); }
+  button.secondary { background: var(--card); color: var(--accent); border-color: var(--accent); }
+  button.secondary:hover:not(:disabled) { background: var(--c-vip-soft); }
+  button svg { width: 17px; height: 17px; flex-shrink: 0; }
+
+  /* ---------- Tab OPK ---------- */
+  .opkBar { display: flex; flex-wrap: wrap; gap: 6px; }
+  .opkBar button {
+    height: 35px;
+    padding: 0 18px;
+    background: var(--card);
+    color: var(--text);
+    border: 1px solid var(--border);
+    font-size: 0.9rem;
+  }
+  .opkBar button:hover:not(:disabled) { background: var(--card); border-color: var(--accent); color: var(--accent); }
+  .opkBar button.active,
+  .opkBar button.active:hover:not(:disabled) { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+
+  /* ---------- Kartu KPI ---------- */
+  .summary {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 10px;
+  }
+  .stat {
+    --c: var(--c-none); --c-soft: var(--c-none-soft);
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-left: 4px solid var(--c);
+    border-radius: 10px;
+    padding: 12px 14px 10px;
+    min-height: 112px;
+    display: flex;
+    flex-direction: column;
+    cursor: pointer;
+    user-select: none;
+    transition: opacity 0.15s, border-color 0.15s, box-shadow 0.15s;
+  }
+  .stat.vip  { --c: var(--c-vip);  --c-soft: var(--c-vip-soft); }
+  .stat.ipms { --c: var(--c-ipms); --c-soft: var(--c-ipms-soft); }
+  .stat.done { --c: var(--c-paid); --c-soft: var(--c-paid-soft); }
+  .stat.none { --c: var(--c-none); --c-soft: var(--c-none-soft); }
+  .stat:hover { box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08); }
+  .stat:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .summary.filtering .stat { opacity: 0.5; }
+  .summary.filtering .stat.active {
+    opacity: 1;
+    border-color: var(--c);
+    box-shadow: inset 0 0 0 1px var(--c);
+    background: linear-gradient(135deg, var(--c-soft), var(--card) 70%);
+  }
+  .stat-main { display: flex; align-items: center; gap: 12px; flex: 1; }
+  .stat-icon {
+    width: 46px; height: 46px; flex-shrink: 0;
+    border-radius: 50%;
+    background: var(--c-soft);
+    color: var(--c);
+    display: grid; place-items: center;
+  }
+  .stat-icon svg { width: 24px; height: 24px; }
+  .stat-body { min-width: 0; }
+  .stat .lbl {
+    font-size: 0.78rem; font-weight: 700; color: var(--c);
+    text-transform: uppercase; letter-spacing: 0.03em;
+  }
+  .stat .count { line-height: 1.15; margin-top: 1px; }
+  .stat .num { font-size: 1.75rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .stat .unit { font-size: 1.05rem; font-weight: 600; margin-left: 2px; }
+  .stat .amt { font-size: 0.9rem; font-weight: 600; font-variant-numeric: tabular-nums; margin-top: 1px; }
+  .stat-foot {
+    display: flex; align-items: flex-start; gap: 6px;
+    border-top: 1px solid var(--border);
+    margin-top: 9px; padding-top: 7px;
+    font-size: 0.75rem; font-weight: 500; color: var(--muted);
+    line-height: 1.35;
+  }
+  .stat-foot svg { width: 14px; height: 14px; flex-shrink: 0; margin-top: 1px; color: var(--c); }
+
+  /* ---------- Toolbar ---------- */
+  .toolbar { display: flex; flex-wrap: wrap; gap: 10px; align-items: stretch; }
+  .search {
+    position: relative;
+    flex: 1 1 280px;
+    display: flex;
+  }
+  .search svg {
+    position: absolute; left: 12px; top: 50%; transform: translateY(-50%);
+    width: 17px; height: 17px; color: var(--muted); pointer-events: none;
+  }
+  input[type="search"] {
+    width: 100%;
+    height: 40px;
+    padding: 0 12px 0 38px;
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    background: var(--card);
+    color: var(--text);
+    font-family: inherit;
+    font-size: 0.9rem;
+  }
+  input[type="search"]:focus { outline: none; border-color: var(--accent); box-shadow: 0 0 0 3px var(--c-vip-soft); }
+  .toolbar button { height: 40px; padding: 0 18px; }
+  #refreshBtn { min-width: 120px; }
+
   .warn {
     background: #fff7e6;
     color: #8a5300;
@@ -130,38 +242,48 @@
     padding: 8px 12px;
     font-size: 0.8rem;
     line-height: 1.5;
-    margin-bottom: 10px;
   }
   @media (prefers-color-scheme: dark) {
     .warn { background: #2e2410; color: #f2c879; border-color: #5c4719; }
   }
-  .meta {
-    font-size: 0.78rem;
-    color: var(--muted);
-    margin-bottom: 12px;
-  }
+  .meta { font-size: 0.82rem; color: var(--text); }
+
+  /* ---------- Tabel ---------- */
   .card {
     background: var(--card);
     border: 1px solid var(--border);
-    border-radius: 12px;
+    border-radius: 10px;
     overflow: hidden;
+    overflow: clip; /* tetap membulatkan sudut tanpa mematikan sticky header */
   }
-  .table-scroll { overflow-x: auto; }
-  table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
+  table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
   th, td {
     text-align: left;
-    padding: 10px 12px;
+    padding: 9px 16px;
     border-bottom: 1px solid var(--border);
     white-space: nowrap;
+    vertical-align: middle;
   }
-  td.wrap-cell { white-space: normal; min-width: 220px; }
-  th { color: var(--muted); font-weight: 600; font-size: 0.75rem; text-transform: uppercase; letter-spacing: 0.03em; }
-  tr:hover td { background: var(--row-hover); }
+  tbody tr:last-child td { border-bottom: 0; }
+  thead th {
+    position: sticky; top: 0; z-index: 2;
+    background: var(--th-bg);
+    color: #334155;
+    font-weight: 600; font-size: 0.78rem;
+    text-transform: uppercase; letter-spacing: 0.03em;
+    padding-top: 11px; padding-bottom: 11px;
+  }
+  @media (prefers-color-scheme: dark) { thead th { color: #cbd5e1; } }
+  td { height: 50px; }
+  td.wrap-cell { white-space: normal; min-width: 240px; width: 100%; }
+  tbody tr { transition: background 0.1s; }
+  tbody tr:hover { background: var(--row-hover); }
+  .prk { font-weight: 600; }
   .tag {
     display: inline-block;
-    padding: 3px 9px;
+    padding: 4px 11px;
     border-radius: 999px;
-    font-size: 0.78rem;
+    font-size: 0.8rem;
     font-weight: 600;
     background: var(--tag-other-bg);
     color: var(--tag-other-text);
@@ -173,63 +295,40 @@
   .tag.s3 { background: var(--s3-bg); color: var(--s3-text); }
   .tag.s4 { background: var(--s4-bg); color: var(--s4-text); }
   .tag.s5 { background: var(--s5-bg); color: var(--s5-text); }
-  .summary {
-    display: grid;
-    grid-template-columns: repeat(4, 1fr);
-    gap: 8px;
-    margin-bottom: 12px;
-  }
-  @media (max-width: 560px) {
-    .summary { grid-template-columns: repeat(2, 1fr); }
-  }
-  .stat {
-    background: var(--card);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 10px 12px;
-    cursor: pointer;
-    user-select: none;
-    transition: opacity 0.15s, border-color 0.15s, box-shadow 0.15s;
-  }
-  .stat:hover { border-color: var(--muted); }
-  .stat:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-  .summary.filtering .stat { opacity: 0.55; }
-  .summary.filtering .stat.active {
-    opacity: 1;
-    border-color: var(--accent);
-    box-shadow: inset 0 0 0 1px var(--accent);
-  }
-  .opkBar { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 10px; }
-  .opkBar button {
-    padding: 6px 14px;
-    background: var(--card);
-    color: var(--text);
-    border: 1px solid var(--border);
-    font-size: 0.82rem;
-    font-weight: 600;
-  }
-  .opkBar button:hover:not(:disabled) { border-color: var(--muted); }
-  .opkBar button.active { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
-  .stat .amt { font-size: 0.8rem; font-weight: 600; font-variant-numeric: tabular-nums; margin: 1px 0 2px; }
-  .stat .num { font-size: 1.35rem; font-weight: 700; line-height: 1.2; }
-  .stat .lbl { font-size: 0.72rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.03em; }
-  .stat .sublbl { font-size: 0.66rem; color: var(--muted); margin-top: 2px; }
-  .stat.vip .num { color: var(--tag-text); }
-  .stat.done .num { color: var(--tag-done-text); }
-  .srcTag { font-size: 0.68rem; color: var(--muted); }
-  .empty, .error {
-    padding: 32px 16px;
-    text-align: center;
-    color: var(--muted);
-  }
-  .error { color: #dc2626; }
+  .srcTag { font-size: 0.76rem; color: var(--muted); margin-top: 1px; }
   .nilai { text-align: right; font-variant-numeric: tabular-nums; }
-  footer {
-    margin-top: 16px;
-    font-size: 0.75rem;
-    color: var(--muted);
-    text-align: center;
+  .empty, .error { padding: 32px 16px; text-align: center; color: var(--muted); }
+  .error { color: #dc2626; }
+
+  /* ---------- Pagination ---------- */
+  .pager {
+    display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px;
+    background: var(--card);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 8px 14px;
   }
+  .pager-info { font-size: 0.84rem; color: var(--accent); font-weight: 500; }
+  .pager-ctrl { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+  .pages { display: flex; flex-wrap: wrap; gap: 5px; align-items: center; }
+  .pages button {
+    min-width: 32px; height: 32px; padding: 0 8px;
+    background: var(--card); color: var(--text);
+    border: 1px solid var(--border);
+    font-size: 0.85rem; font-weight: 500;
+  }
+  .pages button:hover:not(:disabled) { background: var(--card); border-color: var(--accent); color: var(--accent); }
+  .pages button.active,
+  .pages button.active:hover:not(:disabled) { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
+  .pages .gap { color: var(--muted); padding: 0 2px; }
+  .pager select {
+    height: 32px; padding: 0 8px;
+    border: 1px solid var(--border); border-radius: 8px;
+    background: var(--card); color: var(--text);
+    font-family: inherit; font-size: 0.84rem;
+  }
+
+  footer { margin-top: 6px; font-size: 0.75rem; color: var(--muted); text-align: center; }
   .spinner {
     display: inline-block;
     width: 14px; height: 14px;
@@ -238,9 +337,59 @@
     border-radius: 50%;
     animation: spin 0.7s linear infinite;
     vertical-align: middle;
-    margin-right: 6px;
   }
+  button.secondary .spinner { border-color: rgba(20,99,216,0.3); border-top-color: var(--accent); }
   @keyframes spin { to { transform: rotate(360deg); } }
+
+  /* ---------- Responsive ---------- */
+  @media (max-width: 1100px) {
+    .stat-icon { width: 40px; height: 40px; }
+    .stat-icon svg { width: 21px; height: 21px; }
+    .stat .num { font-size: 1.5rem; }
+    .stat .unit { font-size: 0.95rem; }
+  }
+  @media (max-width: 900px) {
+    .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  }
+  /* HP: tabel berubah jadi daftar kartu per dokumen */
+  @media (max-width: 760px) {
+    body { padding: 8px; }
+    .wrap { gap: 8px; }
+    .banner { padding: 10px 12px; gap: 10px; }
+    .banner img { height: 42px; padding: 4px; }
+    h1 { font-size: 1.1rem; }
+    .banner .tagline { font-size: 0.76rem; }
+    .opkBar button { flex: 1; padding: 0 10px; }
+    .summary { gap: 8px; }
+    .stat { padding: 10px 10px 8px; min-height: 0; }
+    .stat-main { align-items: flex-start; }
+    .stat-icon { display: none; }
+    .stat .lbl { font-size: 0.7rem; }
+    .stat .num { font-size: 1.4rem; }
+    .stat .unit { font-size: 0.85rem; }
+    .stat .amt { font-size: 0.8rem; }
+    .stat-foot { font-size: 0.7rem; margin-top: 7px; padding-top: 6px; }
+    .toolbar { gap: 8px; }
+    .search { flex-basis: 100%; }
+    .toolbar button { flex: 1; padding: 0 10px; font-size: 0.85rem; }
+    thead { display: none; }
+    table, tbody { display: block; }
+    tbody tr {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) auto;
+      gap: 5px 10px;
+      padding: 10px 12px;
+      border-bottom: 1px solid var(--border);
+    }
+    tbody tr:last-child { border-bottom: 0; }
+    tbody td { height: auto; padding: 0; border: 0; white-space: normal; }
+    td.prk-cell { grid-column: 1; grid-row: 1; }
+    td.nilai { grid-column: 2; grid-row: 1; font-weight: 600; }
+    td.wrap-cell { grid-column: 1 / -1; min-width: 0; width: auto; }
+    td.status-cell { grid-column: 1 / -1; }
+    .pager { justify-content: center; padding: 8px 10px; }
+    .pager-info { width: 100%; text-align: center; }
+  }
 </style>
 </head>
 <body>
@@ -263,33 +412,58 @@
 
   <div class="summary" id="summaryBox" style="display:none">
     <div class="stat vip" data-group="vip" data-label="Proses VIP" role="button" tabindex="0" aria-pressed="false">
-      <div class="num" id="statVip">0</div>
-      <div class="amt" id="amtVip">Rp 0</div>
-      <div class="lbl">Proses VIP</div>
-      <div class="sublbl" id="statVipSptjp" title="Belum SPTJP: IPMS + VIP yang approver PLN-nya belum selesai">Belum SPTJP 0 · Rp 0</div>
+      <div class="stat-main">
+        <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h6"/></svg></span>
+        <div class="stat-body">
+          <div class="lbl">Proses VIP</div>
+          <div class="count"><span class="num" id="statVip">0</span> <span class="unit">Dokumen</span></div>
+          <div class="amt">Total: <span id="amtVip">Rp 0</span></div>
+        </div>
+      </div>
+      <div class="stat-foot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.5v.5"/></svg><span class="sublbl" id="statVipSptjp" title="Belum SPTJP: IPMS + VIP yang approver PLN-nya belum selesai">Belum SPTJP: 0 Dokumen | Rp 0</span></div>
     </div>
-    <div class="stat" data-group="ipms" data-label="Proses IPMS" role="button" tabindex="0" aria-pressed="false">
-      <div class="num" id="statIpms">0</div>
-      <div class="amt" id="amtIpms">Rp 0</div>
-      <div class="lbl">Proses IPMS</div>
-      <div class="sublbl" id="statIpmsBreakdown">BAPP 0 · BAP 0</div>
+    <div class="stat ipms" data-group="ipms" data-label="Proses IPMS" role="button" tabindex="0" aria-pressed="false">
+      <div class="stat-main">
+        <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg></span>
+        <div class="stat-body">
+          <div class="lbl">Proses IPMS</div>
+          <div class="count"><span class="num" id="statIpms">0</span> <span class="unit">Dokumen</span></div>
+          <div class="amt">Total: <span id="amtIpms">Rp 0</span></div>
+        </div>
+      </div>
+      <div class="stat-foot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.5v.5"/></svg><span class="sublbl" id="statIpmsBreakdown">BAPP: 0 | BAP: 0</span></div>
     </div>
     <div class="stat done" data-group="terbayar" data-label="Terbayar" role="button" tabindex="0" aria-pressed="false">
-      <div class="num" id="statPaid">0</div>
-      <div class="amt" id="amtPaid">Rp 0</div>
-      <div class="lbl">Terbayar</div>
+      <div class="stat-main">
+        <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.3l3 3 6-6.3"/></svg></span>
+        <div class="stat-body">
+          <div class="lbl">Terbayar</div>
+          <div class="count"><span class="num" id="statPaid">0</span> <span class="unit">Dokumen</span></div>
+          <div class="amt">Total: <span id="amtPaid">Rp 0</span></div>
+        </div>
+      </div>
+      <div class="stat-foot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M7.5 12.3l3 3 6-6.3"/></svg><span class="sublbl">Dokumen telah dibayarkan</span></div>
     </div>
-    <div class="stat" data-group="none" data-label="Belum Proses" role="button" tabindex="0" aria-pressed="false">
-      <div class="num" id="statNone">0</div>
-      <div class="amt" id="amtNone">Rp 0</div>
-      <div class="lbl">Belum Proses</div>
+    <div class="stat none" data-group="none" data-label="Belum Proses" role="button" tabindex="0" aria-pressed="false">
+      <div class="stat-main">
+        <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 6.5V12l3.5 2.5"/></svg></span>
+        <div class="stat-body">
+          <div class="lbl">Belum Proses</div>
+          <div class="count"><span class="num" id="statNone">0</span> <span class="unit">Dokumen</span></div>
+          <div class="amt">Total: <span id="amtNone">Rp 0</span></div>
+        </div>
+      </div>
+      <div class="stat-foot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.5v.5"/></svg><span class="sublbl">Belum masuk tahapan proses</span></div>
     </div>
   </div>
 
   <div class="toolbar">
-    <input type="search" id="searchBox" placeholder="No PRK / Nama Pekerjaan / Status ...." />
-    <button id="refreshBtn">Refresh</button>
-    <button id="reportBtn" class="secondary" disabled>Create Report (PDF)</button>
+    <label class="search">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.8-3.8"/></svg>
+      <input type="search" id="searchBox" placeholder="Cari No PRK / Nama Pekerjaan / Status ..." aria-label="Cari dokumen" />
+    </label>
+    <button id="refreshBtn"></button>
+    <button id="reportBtn" class="secondary" disabled></button>
   </div>
   <div class="warn" id="warnBox" style="display:none"></div>
   <div class="meta" id="metaInfo"></div>
@@ -309,6 +483,19 @@
       </table>
     </div>
     <div id="stateBox"></div>
+  </div>
+
+  <div class="pager" id="pager" style="display:none">
+    <div class="pager-info" id="pagerInfo"></div>
+    <div class="pager-ctrl">
+      <div class="pages" id="pagerPages"></div>
+      <select id="pageSize" aria-label="Jumlah baris per halaman">
+        <option value="10" selected>10 / halaman</option>
+        <option value="25">25 / halaman</option>
+        <option value="50">50 / halaman</option>
+        <option value="0">Semua</option>
+      </select>
+    </div>
   </div>
 
   <footer>Dashboard Live by Sub-Bidang Administrasi Teknik.<br>Sumber: Google Sheets "Monitoring Status Tagihan OPK"</footer>
@@ -594,6 +781,13 @@ let currentRows = [];
 let activeGroup = null; // filter dari kartu ringkasan; null = semua
 let activeOpk = "all";  // filter BPO: "all" | "OPK 1" | "OPK 2" | "Lainnya"
 let metaBase = "";
+let currentPage = 1;   // pagination tabel
+let pageSize = 10;     // 0 = tampilkan semua
+
+const ICON_REFRESH = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20 11a8 8 0 0 0-14.6-4.5L4 8"/><path d="M4 3v5h5"/><path d="M4 13a8 8 0 0 0 14.6 4.5L20 16"/><path d="M20 21v-5h-5"/></svg>';
+const ICON_PDF = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8z"/><path d="M14 3v5h5M9 13h6M9 17h4"/></svg>';
+const REFRESH_HTML = ICON_REFRESH + "Refresh";
+const REPORT_HTML = ICON_PDF + "Create Report (PDF)";
 
 function rowsForOpk() {
   return activeOpk === "all" ? currentRows : currentRows.filter(r => r.opkCat === activeOpk);
@@ -627,9 +821,9 @@ function renderSummary() {
   }
   document.getElementById("statVip").textContent = counts.vip;
   document.getElementById("statIpms").textContent = counts.ipms;
-  document.getElementById("statIpmsBreakdown").textContent = `BAPP ${counts.ipmsBapp} · BAP ${counts.ipmsBap}`;
+  document.getElementById("statIpmsBreakdown").textContent = `BAPP: ${counts.ipmsBapp} | BAP: ${counts.ipmsBap}`;
   const sptjpEl = document.getElementById("statVipSptjp");
-  sptjpEl.textContent = `Belum SPTJP ${counts.noSptjp} · ${fmtRupiahShort(sums.noSptjp)}`;
+  sptjpEl.textContent = `Belum SPTJP: ${counts.noSptjp} Dokumen | ${fmtRupiahShort(sums.noSptjp)}`;
   sptjpEl.title = `Belum SPTJP (approver PLN belum selesai): ${fmtRupiahFull(sums.noSptjp)}\n` +
     `VIP sebelum approver ${noSptjpParts.vip} · IPMS ${noSptjpParts.ipms}` +
     (noSptjpParts.none ? ` · Belum Proses ${noSptjpParts.none}` : "");
@@ -655,6 +849,7 @@ function setActiveOpk(opk) {
   syncOpkButtons();
   renderSummary();
   updateMeta();
+  currentPage = 1;
   renderTable(document.getElementById("searchBox").value);
 }
 
@@ -667,6 +862,7 @@ function setActiveGroup(group) {
     card.setAttribute("aria-pressed", on ? "true" : "false");
   }
   updateMeta();
+  currentPage = 1;
   renderTable(document.getElementById("searchBox").value);
 }
 
@@ -782,6 +978,7 @@ async function loadData() {
     document.getElementById("reportBtn").disabled = false;
   } catch (err) {
     document.getElementById("tbody").innerHTML = "";
+    document.getElementById("pager").style.display = "none";
     stateBox.innerHTML = `<div class="error">Gagal memuat data: ${escapeHtml(err.message)}. Coba klik Refresh lagi.</div>`;
     showWarnings([]);
     currentRows = [];
@@ -792,7 +989,7 @@ async function loadData() {
     subtitle.textContent = "Gagal memuat data";
   } finally {
     btn.disabled = false;
-    btn.textContent = "Refresh";
+    btn.innerHTML = REFRESH_HTML;
   }
 }
 
@@ -818,17 +1015,49 @@ function renderTable(filterText) {
   if (rows.length === 0) {
     tbody.innerHTML = "";
     stateBox.innerHTML = `<div class="empty">Tidak ada dokumen yang cocok.</div>`;
+    renderPager(0, 1);
     return;
   }
   stateBox.innerHTML = "";
-  tbody.innerHTML = rows.map(r => `
+  const pages = pageSize ? Math.ceil(rows.length / pageSize) : 1;
+  currentPage = Math.min(Math.max(1, currentPage), pages);
+  const start = pageSize ? (currentPage - 1) * pageSize : 0;
+  const shown = pageSize ? rows.slice(start, start + pageSize) : rows;
+  tbody.innerHTML = shown.map(r => `
     <tr>
-      <td>${escapeHtml(r.prk)}<div class="srcTag">${escapeHtml(r.opk ? `${r.src} · ${r.opk}` : r.src)}</div></td>
+      <td class="prk-cell"><div class="prk">${escapeHtml(r.prk)}</div><div class="srcTag">${escapeHtml(r.opk ? `${r.src} · ${r.opk}` : r.src)}</div></td>
       <td class="wrap-cell">${escapeHtml(r.nama)}</td>
-      <td><span class="tag ${r.status.cls}">${escapeHtml(r.status.label)}</span></td>
+      <td class="status-cell"><span class="tag ${r.status.cls}">${escapeHtml(r.status.label)}</span></td>
       <td class="nilai">${escapeHtml(r.nilai)}</td>
     </tr>
   `).join("");
+  renderPager(rows.length, pages, start, start + shown.length);
+}
+
+// Nomor halaman yang ditampilkan: 1 … (sekitar halaman aktif) … terakhir.
+function pageList(cur, total) {
+  if (total <= 7) return Array.from({ length: total }, (_, i) => i + 1);
+  const keep = [...new Set([1, 2, cur - 1, cur, cur + 1, total - 1, total])]
+    .filter(p => p >= 1 && p <= total).sort((a, b) => a - b);
+  const out = [];
+  keep.forEach((p, i) => { if (i && p - keep[i - 1] > 1) out.push("…"); out.push(p); });
+  return out;
+}
+
+function renderPager(total, pages, start = 0, end = 0) {
+  const pager = document.getElementById("pager");
+  if (!total) { pager.style.display = "none"; return; }
+  pager.style.display = "";
+  document.getElementById("pagerInfo").textContent = `Menampilkan ${start + 1} - ${end} dari ${total} dokumen`;
+  const box = document.getElementById("pagerPages");
+  if (pages <= 1) { box.innerHTML = ""; return; }
+  const btn = (p, label, extra = "") =>
+    `<button type="button" data-page="${p}" ${extra}>${label}</button>`;
+  box.innerHTML =
+    btn(currentPage - 1, "&#8249;", `aria-label="Halaman sebelumnya" ${currentPage === 1 ? "disabled" : ""}`) +
+    pageList(currentPage, pages).map(p => p === "…" ? `<span class="gap">…</span>`
+      : btn(p, p, p === currentPage ? 'class="active" aria-current="page"' : "")).join("") +
+    btn(currentPage + 1, "&#8250;", `aria-label="Halaman berikutnya" ${currentPage === pages ? "disabled" : ""}`);
 }
 
 function showWarnings(list) {
@@ -1022,13 +1251,28 @@ async function createReport() {
     alert("Gagal membuat PDF: " + err.message + ". Cek koneksi internet lalu coba lagi.");
   } finally {
     btn.disabled = false;
-    btn.textContent = "Create Report (PDF)";
+    btn.innerHTML = REPORT_HTML;
   }
 }
 
 document.getElementById("reportBtn").addEventListener("click", createReport);
 document.getElementById("refreshBtn").addEventListener("click", loadData);
-document.getElementById("searchBox").addEventListener("input", e => renderTable(e.target.value));
+document.getElementById("searchBox").addEventListener("input", e => { currentPage = 1; renderTable(e.target.value); });
+document.getElementById("pagerPages").addEventListener("click", e => {
+  const b = e.target.closest("button[data-page]");
+  if (!b || b.disabled) return;
+  currentPage = Number(b.dataset.page);
+  renderTable(document.getElementById("searchBox").value);
+  const card = document.querySelector(".card");
+  if (card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: "start" });
+});
+document.getElementById("pageSize").addEventListener("change", e => {
+  pageSize = Number(e.target.value);
+  currentPage = 1;
+  renderTable(document.getElementById("searchBox").value);
+});
+document.getElementById("refreshBtn").innerHTML = REFRESH_HTML;
+document.getElementById("reportBtn").innerHTML = REPORT_HTML;
 for (const b of document.querySelectorAll("#opkBar button")) {
   b.addEventListener("click", () => setActiveOpk(b.dataset.opk));
 }
