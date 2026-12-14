@@ -31,9 +31,11 @@
     --s3-bg: #fdf6dd; --s3-text: #85691a;
     --s4-bg: #f0f7e0; --s4-text: #5a7422;
     --s5-bg: #e7f6ec; --s5-text: #2e6b47;
+    --s6-bg: #e0f4f3; --s6-text: #0f6b66;
     /* aksen kartu KPI */
     --c-vip: #1463d8;  --c-vip-soft: #e6effc;
     --c-ipms: #ea7a0c; --c-ipms-soft: #fdf0e1;
+    --c-bayar: #0d9488; --c-bayar-soft: #ddf3f1;
     --c-paid: #16a34a; --c-paid-soft: #e3f5ea;
     --c-none: #64748b; --c-none-soft: #eceff4;
   }
@@ -60,8 +62,10 @@
       --s3-bg: #322c18; --s3-text: #d3bb66;
       --s4-bg: #27301b; --s4-text: #b1c877;
       --s5-bg: #1a2f23; --s5-text: #7fc99e;
+      --s6-bg: #12302e; --s6-text: #6fd3ca;
       --c-vip: #60a5fa;  --c-vip-soft: #1b2a44;
       --c-ipms: #fb923c; --c-ipms-soft: #3a2616;
+      --c-bayar: #2dd4bf; --c-bayar-soft: #123230;
       --c-paid: #4ade80; --c-paid-soft: #16301f;
       --c-none: #94a3b8; --c-none-soft: #252a33;
     }
@@ -151,7 +155,7 @@
   /* ---------- Kartu KPI ---------- */
   .summary {
     display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
+    grid-template-columns: repeat(5, minmax(0, 1fr));
     gap: 10px;
   }
   .stat {
@@ -170,6 +174,7 @@
   }
   .stat.vip  { --c: var(--c-vip);  --c-soft: var(--c-vip-soft); }
   .stat.ipms { --c: var(--c-ipms); --c-soft: var(--c-ipms-soft); }
+  .stat.bayar { --c: var(--c-bayar); --c-soft: var(--c-bayar-soft); }
   .stat.done { --c: var(--c-paid); --c-soft: var(--c-paid-soft); }
   .stat.none { --c: var(--c-none); --c-soft: var(--c-none-soft); }
   .stat:hover { box-shadow: 0 2px 8px rgba(15, 23, 42, 0.08); }
@@ -295,6 +300,7 @@
   .tag.s3 { background: var(--s3-bg); color: var(--s3-text); }
   .tag.s4 { background: var(--s4-bg); color: var(--s4-text); }
   .tag.s5 { background: var(--s5-bg); color: var(--s5-text); }
+  .tag.s6 { background: var(--s6-bg); color: var(--s6-text); }
   .srcTag { font-size: 0.76rem; color: var(--muted); margin-top: 1px; }
   .nilai { text-align: right; font-variant-numeric: tabular-nums; }
   .empty, .error { padding: 32px 16px; text-align: center; color: var(--muted); }
@@ -342,14 +348,22 @@
   @keyframes spin { to { transform: rotate(360deg); } }
 
   /* ---------- Responsive ---------- */
-  @media (max-width: 1100px) {
+  @media (max-width: 1500px) {
+    .stat { padding: 11px 12px 9px; }
+    .stat-main { gap: 10px; }
     .stat-icon { width: 40px; height: 40px; }
     .stat-icon svg { width: 21px; height: 21px; }
     .stat .num { font-size: 1.5rem; }
     .stat .unit { font-size: 0.95rem; }
+    .stat .amt { font-size: 0.84rem; }
+    .stat-foot { font-size: 0.72rem; }
+  }
+  @media (max-width: 1200px) {
+    .stat-icon { display: none; }
   }
   @media (max-width: 900px) {
     .summary { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    .summary .stat:last-child { grid-column: 1 / -1; }
   }
   /* HP: tabel berubah jadi daftar kartu per dokumen */
   @media (max-width: 760px) {
@@ -443,6 +457,17 @@
         </div>
       </div>
       <div class="stat-foot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.5v.5"/></svg><span class="sublbl" id="statVipSptjp" title="Belum SPTJP: IPMS + VIP yang approver PLN-nya belum selesai">Belum SPTJP: 0 Dokumen | Rp 0</span></div>
+    </div>
+    <div class="stat bayar" data-group="bayar" data-label="Proses Bayar" role="button" tabindex="0" aria-pressed="false">
+      <div class="stat-main">
+        <span class="stat-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 7V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-3"/><path d="M21 9h-5a3 3 0 0 0 0 6h5z"/><path d="M16 12h.01"/></svg></span>
+        <div class="stat-body">
+          <div class="lbl">Proses Bayar</div>
+          <div class="count"><span class="num" id="statBayar">0</span> <span class="unit">Dokumen</span></div>
+          <div class="amt">Total: <span id="amtBayar">Rp 0</span></div>
+        </div>
+      </div>
+      <div class="stat-foot"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="12" cy="12" r="9.5"/><path d="M12 11v5.5M12 7.5v.5"/></svg><span class="sublbl">Menunggu pembayaran di kasir</span></div>
     </div>
     <div class="stat done" data-group="terbayar" data-label="Terbayar" role="button" tabindex="0" aria-pressed="false">
       <div class="stat-main">
@@ -711,7 +736,10 @@ function buildStatus(statusRaw, prosesRaw) {
   if (wLower.includes("on process vip")) {
     const wIndo = w.replace(/process/i, "proses");
     const role = roleFromProses(prosesRaw);
-    return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "s4", group: "vip", sptjp: sptjpTerbit(prosesRaw) };
+    const label = role ? `${wIndo} di ${role}` : wIndo;
+    // VIP yang sudah sampai kasir = Proses Bayar (kartu tersendiri, tidak dihitung di Proses VIP).
+    if (/kasir/i.test(prosesRaw || "")) return { label, cls: "s6", group: "bayar", sptjp: true };
+    return { label, cls: "s4", group: "vip", sptjp: sptjpTerbit(prosesRaw) };
   }
   if (wLower.includes("on process bap") || wLower.includes("proses bapp")) {
     let wIndo = w.replace(/process/i, "proses").replace(/^proses\s+/i, "On proses ");
@@ -807,8 +835,8 @@ function updateMeta() {
 
 // Hitung ulang jumlah dokumen & nilai di kartu, sesuai filter OPK yang aktif.
 function renderSummary() {
-  const counts = { vip: 0, ipms: 0, terbayar: 0, none: 0, ipmsBapp: 0, ipmsBap: 0, noSptjp: 0 };
-  const sums = { vip: 0, ipms: 0, terbayar: 0, none: 0, noSptjp: 0 };
+  const counts = { vip: 0, ipms: 0, bayar: 0, terbayar: 0, none: 0, ipmsBapp: 0, ipmsBap: 0, noSptjp: 0 };
+  const sums = { vip: 0, ipms: 0, bayar: 0, terbayar: 0, none: 0, noSptjp: 0 };
   const noSptjpParts = { vip: 0, ipms: 0, none: 0 };
   for (const r of rowsForOpk()) {
     if (r.status.group in counts) counts[r.status.group]++;
@@ -823,13 +851,16 @@ function renderSummary() {
   document.getElementById("statIpms").textContent = counts.ipms;
   document.getElementById("statIpmsBreakdown").textContent = `BAPP: ${counts.ipmsBapp} | BAP: ${counts.ipmsBap}`;
   const sptjpEl = document.getElementById("statVipSptjp");
-  sptjpEl.textContent = `Belum SPTJP: ${counts.noSptjp} Dokumen | ${fmtRupiahShort(sums.noSptjp)}`;
+  // Spasi tak terputus: kalau teks harus pindah baris, putusnya di "|", bukan di tengah angka.
+  const nb = t => t.replace(/ /g, "\u00a0");
+  sptjpEl.textContent = `Belum SPTJP: ${nb(`${counts.noSptjp} Dokumen`)} | ${nb(fmtRupiahShort(sums.noSptjp))}`;
   sptjpEl.title = `Belum SPTJP (approver PLN belum selesai): ${fmtRupiahFull(sums.noSptjp)}\n` +
     `VIP sebelum approver ${noSptjpParts.vip} · IPMS ${noSptjpParts.ipms}` +
     (noSptjpParts.none ? ` · Belum Proses ${noSptjpParts.none}` : "");
+  document.getElementById("statBayar").textContent = counts.bayar;
   document.getElementById("statPaid").textContent = counts.terbayar;
   document.getElementById("statNone").textContent = counts.none;
-  for (const [id, group] of [["amtVip","vip"],["amtIpms","ipms"],["amtPaid","terbayar"],["amtNone","none"]]) {
+  for (const [id, group] of [["amtVip","vip"],["amtIpms","ipms"],["amtBayar","bayar"],["amtPaid","terbayar"],["amtNone","none"]]) {
     const el = document.getElementById(id);
     el.textContent = fmtRupiahShort(sums[group]);
     el.title = fmtRupiahFull(sums[group]);
@@ -1079,7 +1110,7 @@ const PDF_LIBS = [
 const MONTH_FULL = ["Januari","Februari","Maret","April","Mei","Juni","Juli","Agustus","September","Oktober","November","Desember"];
 const PDF_STATUS_COLOR = { // sama dengan warna tag versi terang
   s1: [[253,234,234],[159,58,58]], s2: [[253,240,227],[150,85,28]], s3: [[253,246,221],[133,105,26]],
-  s4: [[240,247,224],[90,116,34]], s5: [[231,246,236],[46,107,71]], other: [[243,244,246],[55,65,81]]
+  s4: [[240,247,224],[90,116,34]], s5: [[231,246,236],[46,107,71]], s6: [[224,244,243],[15,107,102]], other: [[243,244,246],[55,65,81]]
 };
 let pdfLibsPromise = null;
 let lastUpdate = null;
@@ -1157,7 +1188,7 @@ async function createReport() {
     doc.setDrawColor(203, 213, 225); doc.line(M, M + 19, pageW - M, M + 19);
 
     // Ringkasan per kategori status; kalau filter BPO = Semua, dirinci per OPK.
-    const GROUPS = [["vip","Proses VIP"],["ipms","Proses IPMS"],["terbayar","Terbayar"],["none","Belum Proses"],["other","Lainnya"]];
+    const GROUPS = [["none","Belum Proses"],["ipms","Proses IPMS"],["vip","Proses VIP"],["bayar","Proses Bayar"],["terbayar","Terbayar"],["other","Lainnya"]];
     const opkCols = (activeOpk === "all" && rows.some(r => r.opkCat))
       ? ["OPK 1","OPK 2","Lainnya"].filter(o => rows.some(r => r.opkCat === o)) : [];
     const agg = (list) => [list.length, list.reduce((s, r) => s + r.nilaiNum, 0)];
