@@ -279,6 +279,16 @@
     padding-top: 11px; padding-bottom: 11px;
   }
   @media (prefers-color-scheme: dark) { thead th { color: #cbd5e1; } }
+  .th-filter { display: flex; align-items: center; gap: 8px; }
+  #posFilter {
+    height: 26px; padding: 0 6px;
+    border: 1px solid var(--border); border-radius: 6px;
+    background: var(--card); color: var(--text);
+    font-family: inherit; font-size: 0.78rem; font-weight: 500;
+    text-transform: none; letter-spacing: 0;
+    max-width: 210px; cursor: pointer;
+  }
+  #posFilter.on { background: var(--accent); color: var(--accent-text); border-color: var(--accent); }
   td { height: 50px; }
   td.wrap-cell { white-space: normal; min-width: 240px; width: 100%; }
   tbody tr { transition: background 0.1s; }
@@ -386,7 +396,11 @@
     .toolbar { gap: 8px; }
     .search { flex-basis: 100%; }
     .toolbar button { flex: 1; padding: 0 10px; font-size: 0.85rem; }
-    thead { display: none; }
+    /* header tabel di HP: hanya baris filter posisi */
+    thead, thead tr { display: block; }
+    thead th { display: none; }
+    thead th.status-th { display: block; padding: 8px 12px; }
+    #posFilter { flex: 1; max-width: none; height: 32px; font-size: 0.85rem; }
     table, tbody { display: block; }
     tbody tr {
       display: grid;
@@ -500,7 +514,7 @@
           <tr>
             <th>Nomor PRK</th>
             <th>Nama Pekerjaan</th>
-            <th>Status</th>
+            <th class="status-th"><div class="th-filter">Status <select id="posFilter" aria-label="Filter posisi dokumen"><option value="">Semua posisi</option></select></div></th>
             <th class="nilai">Nilai (Eq. IDR)</th>
           </tr>
         </thead>
@@ -698,12 +712,12 @@ function roleFromProses(prosesRaw) {
   if (x.includes("maker")) return "MSB";
   if (x.includes("checker")) return "SRM";
   if (x.includes("tax admin")) return "Tax Admin";
-  if (x.includes("approval") && x.includes("vendor")) return "Kontraktor";
+  if (x.includes("approval") && x.includes("vendor")) return "Dirut Kontraktor";
   if (x.includes("approver")) return "GM";
   if (x.includes("verifikator pusat")) return "DIV PBH";
   if (x.includes("kasir")) return "Kasir";
   const m = x.match(/^([a-z])\./);
-  if (m && ["g","h","i","j","k"].includes(m[1])) return "Divisi Terkait";
+  if (m && ["g","h","i","j","k"].includes(m[1])) return "DIV MKS/Terkait";
   return prosesRaw.trim();
 }
 
@@ -725,6 +739,12 @@ function belumSptjp(r) {
   return g === "none" || g === "ipms" || (g === "vip" && !r.status.sptjp);
 }
 
+// Posisi (meja) dokumen untuk filter di header tabel; "Selesai" bukan posisi.
+const POS_ORDER = ["Staff","Asman","MSB","SRM","Tax Admin","Dirut Kontraktor","GM","DIV PBH","DIV MKS/Terkait","Kasir"];
+function posOf(role) {
+  return role && role !== "Selesai" ? role : "";
+}
+
 // Stage colors: s1 (Belum Proses, kemerahan) -> s2 (BAPP) -> s3 (BAP) -> s4 (VIP) -> s5 (Terbayar, hijau)
 function buildStatus(statusRaw, prosesRaw) {
   const w = (statusRaw || "").trim();
@@ -738,19 +758,20 @@ function buildStatus(statusRaw, prosesRaw) {
     const role = roleFromProses(prosesRaw);
     const label = role ? `${wIndo} di ${role}` : wIndo;
     // VIP yang sudah sampai kasir = Proses Bayar (kartu tersendiri, tidak dihitung di Proses VIP).
-    if (/kasir/i.test(prosesRaw || "")) return { label, cls: "s6", group: "bayar", sptjp: true };
-    return { label, cls: "s4", group: "vip", sptjp: sptjpTerbit(prosesRaw) };
+    const pos = posOf(role);
+    if (/kasir/i.test(prosesRaw || "")) return { label, cls: "s6", group: "bayar", sptjp: true, pos };
+    return { label, cls: "s4", group: "vip", sptjp: sptjpTerbit(prosesRaw), pos };
   }
   if (wLower.includes("on process bap") || wLower.includes("proses bapp")) {
     let wIndo = w.replace(/process/i, "proses").replace(/^proses\s+/i, "On proses ");
     const role = roleFromProses(prosesRaw);
     const sub = wLower.includes("bapp") ? "bapp" : "bap";
-    return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "s3", group: "ipms", sub: sub };
+    return { label: role ? `${wIndo} di ${role}` : wIndo, cls: "s3", group: "ipms", sub: sub, pos: posOf(role) };
   }
   if (wLower.includes("bapp")) {
     const role = roleFromProses(prosesRaw);
     const label = role ? `On proses BAPP di ${role}` : w;
-    return { label, cls: "s2", group: "ipms", sub: "bapp" };
+    return { label, cls: "s2", group: "ipms", sub: "bapp", pos: posOf(role) };
   }
   if (wLower.includes("bap")) {
     return { label: w, cls: "s3", group: "ipms", sub: "bap" };
@@ -809,6 +830,7 @@ let currentRows = [];
 let activeGroup = null; // filter dari kartu ringkasan; null = semua
 let activeOpk = "all";  // filter BPO: "all" | "OPK 1" | "OPK 2" | "Lainnya"
 let metaBase = "";
+let activePos = "";    // filter posisi dokumen (header kolom Status); "" = semua
 let currentPage = 1;   // pagination tabel
 let pageSize = 10;     // 0 = tampilkan semua
 
@@ -829,6 +851,7 @@ function updateMeta() {
     const card = document.querySelector(`.stat[data-group="${activeGroup}"]`);
     parts.push(card ? card.dataset.label : activeGroup);
   }
+  if (activePos) parts.push(`Posisi: ${activePos}`);
   if (parts.length) text += ` · Filter: ${parts.join(", ")} (klik lagi untuk menghapus)`;
   document.getElementById("metaInfo").textContent = text;
 }
@@ -1024,8 +1047,8 @@ async function loadData() {
   }
 }
 
-// Baris yang sedang tampil: filter OPK + kartu status + kotak pencarian.
-function visibleRows(filterText = document.getElementById("searchBox").value) {
+// Baris sesudah filter OPK + kartu status + kotak pencarian (belum filter posisi).
+function baseRows(filterText = document.getElementById("searchBox").value) {
   const q = (filterText || "").trim().toLowerCase();
   const byOpk = rowsForOpk();
   const base = activeGroup ? byOpk.filter(r => r.status.group === activeGroup) : byOpk;
@@ -1038,10 +1061,33 @@ function visibleRows(filterText = document.getElementById("searchBox").value) {
   );
 }
 
+// Baris yang sedang tampil: semua filter di atas + filter posisi.
+function visibleRows(filterText) {
+  const base = baseRows(filterText);
+  return activePos ? base.filter(r => r.status.pos === activePos) : base;
+}
+
+// Isi dropdown posisi dengan jumlah dokumen dari baris yang lolos filter lain.
+// Kalau posisi aktif sudah tidak ada isinya, filter posisi dimatikan.
+function renderPosFilter(base) {
+  const counts = new Map();
+  for (const r of base) if (r.status.pos) counts.set(r.status.pos, (counts.get(r.status.pos) || 0) + 1);
+  if (activePos && !counts.has(activePos)) { activePos = ""; updateMeta(); }
+  const rank = p => { const i = POS_ORDER.indexOf(p); return i === -1 ? POS_ORDER.length : i; };
+  const list = [...counts.keys()].sort((a, b) => rank(a) - rank(b) || a.localeCompare(b));
+  const sel = document.getElementById("posFilter");
+  sel.innerHTML = `<option value="">Semua posisi</option>` +
+    list.map(p => `<option value="${escapeHtml(p)}">${escapeHtml(p)} (${counts.get(p)})</option>`).join("");
+  sel.value = activePos;
+  sel.classList.toggle("on", !!activePos);
+}
+
 function renderTable(filterText) {
   const tbody = document.getElementById("tbody");
   const stateBox = document.getElementById("stateBox");
-  const rows = visibleRows(filterText);
+  const base = baseRows(filterText);
+  renderPosFilter(base);
+  const rows = activePos ? base.filter(r => r.status.pos === activePos) : base;
 
   if (rows.length === 0) {
     tbody.innerHTML = "";
@@ -1156,6 +1202,7 @@ function activeFilterText() {
     parts.push(card ? card.dataset.label : activeGroup);
   }
   const q = document.getElementById("searchBox").value.trim();
+  if (activePos) parts.push(`Posisi: ${activePos}`);
   if (q) parts.push(`pencarian "${q}"`);
   return parts.join(" · ");
 }
@@ -1296,6 +1343,12 @@ document.getElementById("pagerPages").addEventListener("click", e => {
   renderTable(document.getElementById("searchBox").value);
   const card = document.querySelector(".card");
   if (card.getBoundingClientRect().top < 0) card.scrollIntoView({ block: "start" });
+});
+document.getElementById("posFilter").addEventListener("change", e => {
+  activePos = e.target.value;
+  currentPage = 1;
+  updateMeta();
+  renderTable(document.getElementById("searchBox").value);
 });
 document.getElementById("pageSize").addEventListener("change", e => {
   pageSize = Number(e.target.value);
